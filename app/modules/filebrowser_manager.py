@@ -15,6 +15,7 @@ router = APIRouter(prefix="/filebrowser", tags=["File Browser"])
 FB_URL = os.getenv("FILEBROWSER_URL", "").rstrip("/")
 FB_USER = os.getenv("FILEBROWSER_USER", "")
 FB_PASS = os.getenv("FILEBROWSER_PASS", "")
+FB_SOURCE = os.getenv("FILEBROWSER_SOURCE", "drive")  # FileBrowser Quantum source 이름
 # 자체 서명 인증서 환경 기본값: 검증 끔. 정식 인증서면 FILEBROWSER_VERIFY_TLS=true
 FB_VERIFY = os.getenv("FILEBROWSER_VERIFY_TLS", "false").lower() == "true"
 
@@ -26,20 +27,23 @@ async def _login() -> str:
     global _token
     if not (FB_URL and FB_USER and FB_PASS):
         raise HTTPException(503, "FILEBROWSER_URL/USER/PASS 환경변수가 설정되지 않았습니다.")
-    r = await _client.post(f"{FB_URL}/api/login", json={"username": FB_USER, "password": FB_PASS})
+    try:
+        r = await _client.post(f"{FB_URL}/api/auth/login", params={"username": FB_USER}, headers={"X-Password": FB_PASS})
+    except httpx.HTTPError as e:
+        raise HTTPException(502, f"File Browser 연결 실패: {e}")
     if r.status_code != 200:
         raise HTTPException(502, f"File Browser 로그인 실패: {r.status_code}")
     _token = r.text.strip().strip('"')
     return _token
 
 
-async def _send(method: str, api_path: str, *, headers=None, content=None, params=None, stream=False):
+async def _send(method: str, api_path: str, params=None, *, headers=None, content=None, stream=False):
     """토큰 자동 로그인/401 시 1회 재로그인. 업로드 스트림은 재시도 불가라 401이면 그대로 실패."""
     for attempt in (0, 1):
         token = _token or await _login()
         req = _client.build_request(
-            method, f"{FB_URL}{api_path}", params=params, content=content,
-            headers={**(headers or {}), "X-Auth": token},
+            method, f"{FB_URL}{api_path}", params={"source": FB_SOURCE, **(params or {})}, content=content,
+            headers={**(headers or {}), "Authorization": f"Bearer {token}"},
         )
         try:
             r = await _client.send(req, stream=stream)
@@ -51,6 +55,13 @@ async def _send(method: str, api_path: str, *, headers=None, content=None, param
         await _login()
 
 
+def _msg(r, default: str) -> str:
+    try:
+        return r.json()["message"]
+    except Exception:
+        return r.text or default
+
+
 def _norm(path: str) -> str:
     p = "/" + path.strip("/")
     if ".." in p.split("/"):
@@ -58,27 +69,23 @@ def _norm(path: str) -> str:
     return p
 
 
-def _enc(path: str) -> str:
-    return quote(path, safe="/")
-
-
 @router.get("/files")
 async def list_files(path: str = Query(default="/")):
     p = _norm(path)
-    r = await _send("GET", f"/api/resources{_enc(p)}")
+    r = await _send("GET", "/api/resources", {"path": p})
     if r.status_code != 200:
-        raise HTTPException(r.status_code, r.text or "목록 조회 실패")
+        raise HTTPException(r.status_code, _msg(r, "목록 조회 실패"))
     data = r.json()
     items = [
         {
-            "id": it["path"],
+            "id": f"{p.rstrip('/')}/{it['name']}",
             "name": it["name"],
-            "isFolder": it["isDir"],
-            "size": None if it["isDir"] else it.get("size"),
+            "isFolder": it["type"] == "directory",
+            "size": None if it["type"] == "directory" else it.get("size"),
             "modifiedTime": it.get("modified"),
-            "mimeType": "folder" if it["isDir"] else (mimetypes.guess_type(it["name"])[0] or "application/octet-stream"),
+            "mimeType": "folder" if it["type"] == "directory" else (mimetypes.guess_type(it["name"])[0] or it["type"]),
         }
-        for it in data.get("items") or []
+        for it in (data.get("folders") or []) + (data.get("files") or [])
     ]
     items.sort(key=lambda i: (not i["isFolder"], i["name"].lower()))
     return {"path": p, "items": items}
@@ -89,7 +96,7 @@ async def get_content(request: Request, path: str, download: bool = False):
     """Range 요청을 그대로 전달 → 비디오 탐색/스트리밍 가능."""
     p = _norm(path)
     fwd = {"Range": request.headers["Range"]} if "Range" in request.headers else None
-    r = await _send("GET", f"/api/raw{_enc(p)}", params={"inline": "true"}, headers=fwd, stream=True)
+    r = await _send("GET", "/api/resources/download", {"file": p, "inline": "true"}, headers=fwd, stream=True)
     if r.status_code not in (200, 206):
         await r.aclose()
         raise HTTPException(r.status_code, "파일을 가져올 수 없습니다.")
@@ -125,14 +132,14 @@ async def upload(request: Request, path: str, override: bool = False):
     if "content-length" in request.headers:
         headers["Content-Length"] = request.headers["content-length"]
     r = await _send(
-        "POST", f"/api/resources{_enc(p)}",
-        params={"override": "true" if override else "false"},
+        "POST", "/api/resources",
+        {"path": p, "override": "true" if override else "false"},
         headers=headers, content=request.stream(),
     )
     if r.status_code == 409:
         raise HTTPException(409, "같은 이름의 파일이 이미 있습니다.")
     if r.status_code not in (200, 201):
-        raise HTTPException(r.status_code, r.text or "업로드 실패")
+        raise HTTPException(r.status_code, _msg(r, "업로드 실패"))
     return {"ok": True, "path": p}
 
 
@@ -141,11 +148,11 @@ async def mkdir(path: str):
     p = _norm(path)
     if p == "/":
         raise HTTPException(400, "폴더 이름이 필요합니다.")
-    r = await _send("POST", f"/api/resources{_enc(p)}/")
+    r = await _send("POST", "/api/resources", {"path": p, "isDir": "true"})
     if r.status_code == 409:
         raise HTTPException(409, "같은 이름이 이미 있습니다.")
     if r.status_code not in (200, 201):
-        raise HTTPException(r.status_code, r.text or "폴더 생성 실패")
+        raise HTTPException(r.status_code, _msg(r, "폴더 생성 실패"))
     return {"ok": True, "path": p}
 
 
@@ -155,7 +162,7 @@ async def delete(path: str):
     p = _norm(path)
     if p == "/":
         raise HTTPException(400, "루트는 삭제할 수 없습니다.")
-    r = await _send("DELETE", f"/api/resources{_enc(p)}")
+    r = await _send("DELETE", "/api/resources", {"path": p})
     if r.status_code not in (200, 204):
-        raise HTTPException(r.status_code, r.text or "삭제 실패")
+        raise HTTPException(r.status_code, _msg(r, "삭제 실패"))
     return {"ok": True}

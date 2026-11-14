@@ -3,7 +3,6 @@
 	import TransactionForm from '$lib/components/asset-manager/TransactionForm.svelte';
 	import LLMReportGenerator from '$lib/components/asset-manager/LLMReportGenerator.svelte';
 	import MonthlyReport from '$lib/components/asset-manager/MonthlyReport.svelte';
-	import StatisticsChart from '$lib/components/asset-manager/StatisticsChart.svelte';
 	import TransactionList from '$lib/components/asset-manager/TransactionList.svelte';
 	import CalendarView from '$lib/components/asset-manager/CalendarView.svelte';
 	import PeriodComparison from '$lib/components/asset-manager/PeriodComparison.svelte';
@@ -14,7 +13,6 @@
 	import BudgetComparisonChart from '$lib/components/asset-manager/BudgetComparisonChart.svelte';
 	import BudgetEditor from '$lib/components/asset-manager/BudgetEditor.svelte';
 	import RecurringPaymentManager from '$lib/components/asset-manager/RecurringPaymentManager.svelte';
-	import TransactionTypeIcon from '$lib/components/ui/TransactionTypeIcon.svelte';
 	import '$lib/styles/module.css';
 	import '$lib/styles/module-common.css';
 
@@ -57,13 +55,6 @@
 	const endDate = $derived(
 		`${currentYear}-${String(currentMonth).padStart(2, '0')}-${new Date(currentYear, currentMonth, 0).getDate()}`
 	);
-
-	const classTypes = [
-		{ id: null, name: 'all', label: '전체', color: 'var(--ink)' },
-		{ id: 1, name: 'spend', label: '지출', color: 'var(--danger)' },
-		{ id: 2, name: 'earn', label: '수익', color: 'var(--success)' },
-		{ id: 3, name: 'save', label: '저축', color: 'var(--ink)' }
-	];
 
 	async function loadTransactions() {
 		loading = true;
@@ -199,50 +190,6 @@
 
 	<!-- 기간별 비교 분석 -->
 	<PeriodComparison unit="week" periods={4} />
-
-	<hr>
-	<button class="part-btn">
-		항목별 통계
-	</button>
-	<hr>
-	<!-- 거래 분류 필터 -->
-	<div class="unit-selector" style="margin: 12px;">
-		{#each classTypes as classType}
-			<button
-				class="unit-btn"
-				class:active={selectedClass === classType.id}
-				style="--class-color: {classType.color}"
-				onclick={() => (selectedClass = classType.id)}
-			>
-				{#if classType.name !== 'all'}
-					<span class="class-icon"><TransactionTypeIcon type={classType.name} /></span>
-				{/if}
-				<span>{classType.label}</span>
-			</button>
-		{/each}
-	</div>
-
-	<!-- 통계 차트 (지출만) -->
-	{#if selectedClass === 1}
-		<StatisticsChart
-			classId={1}
-			startDate={startDate}
-			endDate={endDate}
-		/>
-	{:else if selectedClass === 2}
-		<StatisticsChart
-			classId={2}
-			startDate={startDate}
-			endDate={endDate}
-		/>
-	{:else if selectedClass === 3}
-		<StatisticsChart
-			classId={3}
-			startDate={startDate}
-			endDate={endDate}
-		/>
-	{/if}
-
 	<hr>
 	<button class="part-btn">
 		정기 결제
@@ -274,10 +221,6 @@
 		max-width: 1800px;
 		margin: 0 auto;
 		padding: 12px;
-	}
-
-	.class-icon {
-		font-size: 16px;
 	}
 
 	.part-btn {

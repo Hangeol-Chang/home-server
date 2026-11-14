@@ -12,10 +12,13 @@
 		{ name: 'Schedule', href: '/schedule-manager', icon: 'schedule' },
 		{ name: 'Notebook', href: '/notebook', icon: 'notebook' },
 		{ name: 'Projects', href: '/projects', icon: 'projects' },
+		{ name: 'Google Drive', href: '/gdrive', icon: 'gdrive' }
+	];
+	const hiddenModules = [
 		{ name: 'Chat', href: '/chat', icon: 'chat' },
-		{ name: 'Google Drive', href: '/gdrive', icon: 'gdrive' },
 		{ name: 'System Test', href: '/test', icon: 'test' }
 	];
+	let expanded = $state(false);
 </script>
 
 <svelte:head>
@@ -31,6 +34,19 @@
 			</a>
 		{/each}
 	</nav>
+	<button class="more-toggle" class:open={expanded} onclick={() => (expanded = !expanded)} aria-expanded={expanded}>
+		{expanded ? '접기 ▲' : '더보기 ▼'}
+	</button>
+	{#if expanded}
+		<nav class="module-nav hidden-nav">
+			{#each hiddenModules as mod}
+				<a href={mod.href} class="module-btn">
+					<span class="module-icon"><ModuleIcon name={mod.icon} /></span>
+					<span class="module-name">{mod.name}</span>
+				</a>
+			{/each}
+		</nav>
+	{/if}
 
 	<QuoteOfTheDay />
 
@@ -54,9 +70,34 @@
 
 	.module-nav {
 		display: grid;
-		grid-template-columns: repeat(auto-fit, minmax(120px, 1fr));
+		grid-template-columns: repeat(auto-fill, minmax(120px, 140px));
+		justify-content: start;
 		gap: 12px;
+	}
+
+	.more-toggle {
+		display: block;
+		margin: 8px 0 40px;
+		padding: 6px 0;
+		text-align: left;
+		background: none;
+		border: none;
+		color: var(--text-tertiary);
+		font: inherit;
+		font-size: 13px;
+		cursor: pointer;
+	}
+
+	.more-toggle.open {
+		margin-bottom: 8px;
+	}
+
+	.hidden-nav {
 		margin-bottom: 40px;
+	}
+
+	.more-toggle:hover {
+		color: var(--text-secondary);
 	}
 
 	.module-btn {
@@ -74,6 +115,7 @@
 
 		transition: background 0.15s, border-color 0.15s, transform 0.1s;
 		cursor: pointer;
+		font: inherit;
 	}
 
 	.module-btn:hover {
@@ -108,6 +150,13 @@
 
 			.module-nav {
 				gap: 8px;
+			}
+
+			.more-toggle:not(.open) {
+				margin-bottom: 28px;
+			}
+
+			.hidden-nav {
 				margin-bottom: 28px;
 			}
 

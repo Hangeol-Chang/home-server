@@ -214,7 +214,7 @@ def _fetch_google_events(range_start: date, range_end: date):
         return []
 
     try:
-        response = requests.get(ics_url)
+        response = requests.get(ics_url, timeout=10)
         response.raise_for_status()
         cal = Calendar.from_ical(response.content)
 

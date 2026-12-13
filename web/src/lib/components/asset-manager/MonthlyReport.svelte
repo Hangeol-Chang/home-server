@@ -295,9 +295,6 @@
 												<span class="real-value">{formatCurrency(chartData().income)}</span>
 											</span>
 										</td>
-										<td class="text-center">
-											<span class="cell-percent">100%</span>
-										</td>
 									</tr>
 
 									<tr class="row-spend">
@@ -306,9 +303,6 @@
 											<span>지출</span>
 										</td>
 										<td class="cell-amount text-right">{formatCurrency(chartData().spend)}</td>
-										<td class="text-center">
-											<span class="cell-percent spend">{chartData().spendPercent}%</span>
-										</td>
 									</tr>
 
 									<tr class="row-save">
@@ -317,34 +311,16 @@
 											<span>저축</span>
 										</td>
 										<td class="cell-amount text-right">{formatCurrency(chartData().save)}</td>
-										<td class="text-center">
-											<span class="cell-percent save">{chartData().savePercent}%</span>
-										</td>
 									</tr>
 
-									<tr class="{chartData().balance >= 0 ? 'row-positive' : 'row-negative'}">
-										<td class="cell-label">
-											<span class="cell-icon"><TransactionTypeIcon type={chartData().balance >= 0 ? 'earn' : 'spend'} /></span>
-											<span>잔액</span>
-										</td>
-										<td class="cell-amount text-right">
-											<span class="masked-container">
-												<span class="masked-value"
-													>{getMaskedCurrency(Math.abs(chartData().balance))}</span
-												>
-												<span class="real-value">{formatCurrency(Math.abs(chartData().balance))}</span>
-											</span>
-										</td>
-										<td class="text-center">
-											<span class="cell-percent balance">{chartData().balancePercent}%</span>
-										</td>
-									</tr>
 									<tr>
-										<td class="cell-label"><span>주식 수익률</span></td>
+										<td class="cell-label">
+											<span class="cell-icon"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 4v3m0 8v5M12 8v2m0 6v4M18 3v4m0 7v7"></path><rect x="4" y="7" width="4" height="8" rx="1"></rect><rect x="10" y="10" width="4" height="6" rx="1"></rect><rect x="16" y="7" width="4" height="7" rx="1"></rect></svg></span>
+											<span>주식 수익률</span>
+										</td>
 										<td class="cell-amount text-right">
 											{stockRate == null ? '-' : (stockRate > 0 ? '+' : '') + stockRate.toFixed(2) + '%'}
 										</td>
-										<td></td>
 									</tr>
 								</tbody>
 							</table>
@@ -439,22 +415,6 @@
 		grid-template-columns: 1fr 1fr;
 		gap: 20px;
 		align-items: center;
-	}
-
-    /* 행별 강조 색상 - 전역 스타일 오버라이드 */
-	.cell-percent.spend {
-		background: rgba(244, 67, 54, 0.1);
-		color: var(--text-danger);
-	}
-
-	.cell-percent.save {
-		background: rgba(33, 150, 243, 0.1);
-		color: var(--text-info);
-	}
-
-	.cell-percent.balance {
-		background: var(--bg-tertiary);
-		color: var(--text-secondary);
 	}
 
 

@@ -319,6 +319,22 @@ def init_database():
             )
         """)
 
+        # 16. KIS 위탁계좌 스냅샷 (시장별 요약 / 종목별)
+        cursor.execute("""
+            CREATE TABLE IF NOT EXISTS kis_summary (
+                date TEXT NOT NULL, market TEXT NOT NULL,
+                total_eval REAL, cash REAL, pnl REAL, pchs REAL,
+                PRIMARY KEY (date, market)
+            )
+        """)
+        cursor.execute("""
+            CREATE TABLE IF NOT EXISTS kis_holdings (
+                date TEXT NOT NULL, market TEXT NOT NULL, symbol TEXT NOT NULL,
+                name TEXT, qty REAL, eval_krw REAL,
+                PRIMARY KEY (date, market, symbol)
+            )
+        """)
+
         # 인덱스 생성
         cursor.execute("CREATE INDEX IF NOT EXISTS idx_assets_date ON assets(date)")
         cursor.execute("CREATE INDEX IF NOT EXISTS idx_assets_class ON assets(class_id)")

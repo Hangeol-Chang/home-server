@@ -7,6 +7,7 @@ from apscheduler.schedulers.background import BackgroundScheduler
 from apscheduler.triggers.cron import CronTrigger
 from utils.database import get_db_connection, resolve_tier_id
 from modules.naverpay_checker import check_naverpay
+from modules.kis_client import snapshot as kis_snapshot
 
 
 def _prev_month(year: int, month: int) -> tuple:
@@ -517,6 +518,18 @@ def init_scheduler():
         trigger=CronTrigger(minute=10, timezone='Asia/Seoul'),  # 매시간 10분
         id='naverpay_checker',
         replace_existing=True
+    )
+
+    # KIS 스냅샷: 국내 마감(15:30 KST) +20분, 해외 마감(16:00 ET) +30분. 서버 TZ는 UTC라 명시
+    scheduler.add_job(
+        kis_snapshot, args=['KR'],
+        trigger=CronTrigger(day_of_week='mon-fri', hour=15, minute=50, timezone='Asia/Seoul'),
+        id='kis_snapshot_kr', replace_existing=True
+    )
+    scheduler.add_job(
+        kis_snapshot, args=['US'],
+        trigger=CronTrigger(day_of_week='mon-fri', hour=16, minute=30, timezone='America/New_York'),
+        id='kis_snapshot_us', replace_existing=True
     )
 
     scheduler.start()

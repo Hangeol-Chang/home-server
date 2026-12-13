@@ -6,6 +6,7 @@
 	import TransactionList from '$lib/components/asset-manager/TransactionList.svelte';
 	import CalendarView from '$lib/components/asset-manager/CalendarView.svelte';
 	import PeriodComparison from '$lib/components/asset-manager/PeriodComparison.svelte';
+	import StockSection from '$lib/components/asset-manager/StockSection.svelte';
 	import YearlyIncomeChart from '$lib/components/asset-manager/YearlyIncomeChart.svelte';
 	import { getTransactions } from '$lib/api/asset-manager.js';
 	import { device } from '$lib/stores/device';
@@ -181,6 +182,14 @@
 
 	<!-- 월별 수익 비교 차트 -->
 	<YearlyIncomeChart year={new Date().getFullYear()} />
+
+	<hr>
+	<button class="part-btn">
+		주식
+	</button>
+	<hr>
+
+	<StockSection />
 
 	<hr>
 	<button class="part-btn">

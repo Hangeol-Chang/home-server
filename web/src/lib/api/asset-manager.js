@@ -136,3 +136,8 @@ export async function updateRecurringPayment(id, data) {
 export async function deleteRecurringPayment(id) {
 	return apiDelete(`${API_BASE}/recurring-payments/${id}`);
 }
+
+// ===== Stocks (KIS 위탁계좌) =====
+export async function getStockOverview() {
+	return apiGet(`${API_BASE}/stocks/overview`);
+}

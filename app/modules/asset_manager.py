@@ -333,16 +333,26 @@ def delete_tier(tier_id: int):
 @router.get("/pending-transactions")
 def get_pending_transactions(start_date: date_type = Query(...), end_date: date_type = Query(...)):
     """등록대기 거래 조회 (status='pending'만). 통계와 무관.
-    같은 가맹점명(merchant)으로 가장 최근 등록된 거래의 분류를 추천값(class_id/category_id/sub_category_id)으로 함께 반환."""
+    같은 가맹점명(merchant)의 이전 거래를 추천값(suggested_name, class_id/category_id/sub_category_id)으로 함께 반환.
+    금액까지 같은 거래를 우선하고, 없으면 같은 가맹점의 가장 최근 거래."""
     with get_db_connection() as conn:
         rows = conn.execute("""
-            SELECT p.id, p.pay_no, p.merchant, p.cost, p.date, a.class_id, a.category_id, a.sub_category_id
-            FROM pending_transactions p
-            LEFT JOIN assets a ON a.id = (
-                SELECT id FROM assets WHERE merchant = p.merchant ORDER BY date DESC, id DESC LIMIT 1)
-            WHERE p.status = 'pending' AND p.date BETWEEN ? AND ? ORDER BY p.date, p.id
+            SELECT id, pay_no, merchant, cost, date FROM pending_transactions
+            WHERE status = 'pending' AND date BETWEEN ? AND ? ORDER BY date, id
         """, (start_date.isoformat(), end_date.isoformat())).fetchall()
-        return [dict(r) for r in rows]
+        result = []
+        for r in rows:
+            item = dict(r)
+            prev = conn.execute("""
+                SELECT name, class_id, category_id, sub_category_id FROM assets WHERE merchant = ?
+                ORDER BY (cost = ?) DESC, date DESC, id DESC LIMIT 1
+            """, (item["merchant"], item["cost"])).fetchone()
+            item["suggested_name"] = prev["name"] if prev else None
+            item["class_id"] = prev["class_id"] if prev else None
+            item["category_id"] = prev["category_id"] if prev else None
+            item["sub_category_id"] = prev["sub_category_id"] if prev else None
+            result.append(item)
+        return result
 
 @router.put("/pending-transactions/{pending_id}")
 def resolve_pending_transaction(pending_id: int, body: dict):

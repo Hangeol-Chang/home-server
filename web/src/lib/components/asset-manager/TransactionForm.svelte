@@ -110,10 +110,10 @@
 				} else if (initialDate && isFirstLoad) {
 					formData.date = initialDate;
 					if (pending) {
-						formData.name = pending.merchant;
+						formData.name = pending.suggested_name || pending.merchant;
 						formData.merchant = pending.merchant;
 						formData.cost = String(Math.abs(pending.cost));
-						// 같은 가맹점의 이전 거래 분류를 추천값으로 사용
+						// 같은 가맹점의 이전 거래(금액 일치 우선) 제목·분류를 추천값으로 사용
 						if (pending.category_id) {
 							selectedClass = pending.class_id;
 							formData.category_id = pending.category_id;

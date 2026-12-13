@@ -377,8 +377,8 @@
 									{/if}
 									{#if pendingByDate[dayInfo.date] > 0}
 										<div class="amount pending">
-											<span class="amount-full">?{formatCurrency(pendingByDate[dayInfo.date])}</span>
-											<span class="amount-compact">?{formatCurrencyCompact(pendingByDate[dayInfo.date])}</span>
+											<span class="amount-full">{formatCurrency(pendingByDate[dayInfo.date])}</span>
+											<span class="amount-compact">{formatCurrencyCompact(pendingByDate[dayInfo.date])}</span>
 										</div>
 									{/if}
 								</div>

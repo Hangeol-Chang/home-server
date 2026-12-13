@@ -526,6 +526,12 @@ def init_scheduler():
         trigger=CronTrigger(day_of_week='mon-fri', hour=15, minute=50, timezone='Asia/Seoul'),
         id='kis_snapshot_kr', replace_existing=True
     )
+    for mk in ('PN', 'CMA'):  # 연금(22)·CMA(21): 국내와 같은 시각
+        scheduler.add_job(
+            kis_snapshot, args=[mk],
+            trigger=CronTrigger(day_of_week='mon-fri', hour=15, minute=55, timezone='Asia/Seoul'),
+            id=f'kis_snapshot_{mk.lower()}', replace_existing=True
+        )
     scheduler.add_job(
         kis_snapshot, args=['US'],
         trigger=CronTrigger(day_of_week='mon-fri', hour=16, minute=30, timezone='America/New_York'),

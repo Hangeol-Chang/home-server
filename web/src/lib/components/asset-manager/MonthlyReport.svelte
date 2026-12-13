@@ -1,5 +1,6 @@
 <script>
-	import { getTransactions } from '$lib/api/asset-manager.js';
+	import { getTransactions, getStockOverview } from '$lib/api/asset-manager.js';
+	import { onMount } from 'svelte';
 	import { CHART_COLORS } from '$lib/constants.js';
 	import PieChart from './module/PieChart.svelte';
 	import TransactionDropdown from './TransactionDropdown.svelte';
@@ -16,6 +17,10 @@
 	let defaultIncome = $state(3200000);
 	let transactions = $state([]);
 	let loading = $state(true);
+	let stockRate = $state(null); // 이번 달 주식 수익률(입출금 미반영). 실패 시 null → '-'
+	onMount(() => {
+		getStockOverview().then((d) => (stockRate = d.month_return)).catch(() => {});
+	});
 	let error = $state('');
 
 	let selectedTierTransactions = $state([]);
@@ -333,6 +338,13 @@
 										<td class="text-center">
 											<span class="cell-percent balance">{chartData().balancePercent}%</span>
 										</td>
+									</tr>
+									<tr>
+										<td class="cell-label"><span>주식 수익률</span></td>
+										<td class="cell-amount text-right">
+											{stockRate == null ? '-' : (stockRate > 0 ? '+' : '') + stockRate.toFixed(2) + '%'}
+										</td>
+										<td></td>
 									</tr>
 								</tbody>
 							</table>

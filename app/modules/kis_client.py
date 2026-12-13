@@ -45,14 +45,35 @@ def _token() -> str:
     return j["access_token"]
 
 
-def _get(path: str, tr_id: str, params: dict) -> dict:
+def _get(path: str, tr_id: str, params: dict, acnt: str = ACNT_PRDT, cont: bool = False):
+    """(json, more). more = 응답 헤더 tr_cont가 M/F(다음 페이지 있음)."""
     h = {"authorization": f"Bearer {_token()}", "appkey": os.environ["KIS_APP_KEY"],
          "appsecret": os.environ["KIS_APP_SECRET"], "tr_id": tr_id, "custtype": "P"}
-    p = {"CANO": os.environ["KIS_CANO"], "ACNT_PRDT_CD": ACNT_PRDT, **params}
-    j = requests.get(f"{BASE}{path}", headers=h, params=p, timeout=20).json()
+    if cont:
+        h["tr_cont"] = "N"
+    p = {"CANO": os.environ["KIS_CANO"], "ACNT_PRDT_CD": acnt, **params}
+    r = requests.get(f"{BASE}{path}", headers=h, params=p, timeout=20)
+    j = r.json()
     if j.get("rt_cd") != "0":
         raise RuntimeError(f"KIS {tr_id} error: {j.get('msg_cd')} {j.get('msg1')}")
-    return j
+    return j, r.headers.get("tr_cont", "") in ("M", "F")
+
+
+MAX_PAGES = 20
+
+
+def _paged(get_page):
+    """get_page(fk, nk, cont) -> (json, more). 최대 MAX_PAGES. 도달하고도 더 있거나 오류면 예외(부분 저장 금지)."""
+    fk = nk = ""
+    outs, first = [], None
+    for i in range(MAX_PAGES):
+        j, more = get_page(fk, nk, i > 0)
+        first = first or j
+        outs += j.get("output1") or []
+        if not more:
+            return first, outs
+        fk, nk = j.get("ctx_area_fk100", ""), j.get("ctx_area_nk100", "")
+    raise RuntimeError(f"KIS pagination exceeded {MAX_PAGES} pages")
 
 
 # ── 방어적 파싱 (종목별 필드는 실데이터 미검증) ─────────────────────────
@@ -94,13 +115,14 @@ def parse_holdings(rows, eval_keys):
     return out
 
 
-def fetch_kr():
-    j = _get("/uapi/domestic-stock/v1/trading/inquire-balance", "TTTC8434R", {
-        "AFHR_FLPR_YN": "N", "OFL_YN": "", "INQR_DVSN": "02", "UNPR_DVSN": "01",
-        "FUND_STTL_ICLD_YN": "N", "FNCG_AMT_AUTO_RDPT_YN": "N", "PRCS_DVSN": "00",
-        "CTX_AREA_FK100": "", "CTX_AREA_NK100": ""})  # ponytail: 1페이지(50종목)만, 초과 시 연속조회 추가
-    s = (j.get("output2") or [{}])[0]
-    hold = parse_holdings(j.get("output1"), ["evlu_amt"])
+def fetch_kr(acnt: str = ACNT_PRDT):
+    j, rows = _paged(lambda fk, nk, cont: _get(
+        "/uapi/domestic-stock/v1/trading/inquire-balance", "TTTC8434R", {
+            "AFHR_FLPR_YN": "N", "OFL_YN": "", "INQR_DVSN": "02", "UNPR_DVSN": "01",
+            "FUND_STTL_ICLD_YN": "N", "FNCG_AMT_AUTO_RDPT_YN": "N", "PRCS_DVSN": "00",
+            "CTX_AREA_FK100": fk, "CTX_AREA_NK100": nk}, acnt, cont))
+    s = (j.get("output2") or [{}])[0]  # 요약은 마지막이 아닌 첫 페이지 기준(전체 합계 동일)
+    hold = parse_holdings(rows, ["evlu_amt"])
     total = _num(s, ["tot_evlu_amt"])
     if total is None:
         total = sum(h["eval"] for h in hold)
@@ -111,7 +133,7 @@ def fetch_kr():
 
 def fetch_us():
     # 체결기준현재잔고, 원화(01) 환산 요청. 필드명 미검증 → 후보 키
-    j = _get("/uapi/overseas-stock/v1/trading/inquire-present-balance", "CTRP6504R", {
+    j, _ = _get("/uapi/overseas-stock/v1/trading/inquire-present-balance", "CTRP6504R", {
         "WCRC_FRCR_DVSN_CD": "01", "NATN_CD": "000", "TR_MKET_CD": "00", "INQR_DVSN_CD": "00"})
     hold = parse_holdings(j.get("output1"), ["evlu_amt2", "frcr_evlu_amt2", "ovrs_stck_evlu_amt"])
     o3 = j.get("output3") or {}
@@ -125,11 +147,36 @@ def fetch_us():
             "pchs": _num(o3, ["pchs_amt_smtl_amt", "pchs_amt_smtl"]) or 0}, hold
 
 
+def fetch_cma():
+    """CMA(21): 투자계좌자산현황. 필드명 미검증 → 후보 키. 평가금액 없으면 None."""
+    j, _ = _get("/uapi/domestic-stock/v1/trading/inquire-account-balance", "CTRP6548R",
+                {"INQR_DVSN_1": "", "BSPR_BF_DT_APLY_YN": ""}, "21")
+    return parse_cma(j)
+
+
+def parse_cma(j):
+    o2 = j.get("output2") or {}
+    if isinstance(o2, list):
+        o2 = o2[0] if o2 else {}
+    total = _num(o2, ["cma_evlu_amt", "tot_asst_amt"])
+    if total is None:
+        return None
+    return {"total": total, "cash": 0, "pnl": 0, "pchs": 0}, [
+        {"symbol": "CMA", "name": "CMA", "qty": 0, "eval": total}]
+
+
+FETCH = {"KR": lambda: fetch_kr(), "US": lambda: fetch_us(), "PN": lambda: fetch_kr("22"), "CMA": fetch_cma}
+
+
 def snapshot(market: str):
-    """market: 'KR' | 'US'. 같은 (날짜,시장)은 덮어쓴다. 실패는 로그만."""
+    """market: 'KR' | 'US' | 'PN'(연금 22) | 'CMA'(21). 같은 (날짜,시장)은 덮어쓴다. 실패는 로그만."""
     try:
-        s, hold = (fetch_kr if market == "KR" else fetch_us)()
-        day = datetime.now(TZ[market]).strftime("%Y-%m-%d")
+        res = FETCH[market]()
+        if res is None:
+            print(f"[KIS] snapshot {market} skipped: no data")
+            return
+        s, hold = res
+        day = datetime.now(TZ.get(market, TZ["KR"])).strftime("%Y-%m-%d")
         with get_db_connection() as conn:
             c = conn.cursor()
             c.execute("INSERT OR REPLACE INTO kis_summary(date,market,total_eval,cash,pnl,pchs) VALUES(?,?,?,?,?,?)",
@@ -208,6 +255,17 @@ def _self_check():
     assert {h["name"]: h["eval"] for h in o["months"][0]["holdings"]} == {"A": 110, "B": 50}
     assert round(o["month_return"], 2) == -10.0  # (144-160)/160
     assert build_overview([], [], "2026-12")["balance"] is None
+    # CMA 파서
+    assert parse_cma({"output2": {"tot_asst_amt": "1,000"}})[1] == [{"symbol": "CMA", "name": "CMA", "qty": 0, "eval": 1000.0}]
+    assert parse_cma({"output2": [{}]}) is None
+    # 연속조회: 3페이지 합침 / 20페이지 초과는 예외
+    pages = iter([({"output1": [1], "ctx_area_fk100": "a"}, True), ({"output1": [2]}, True), ({"output1": [3]}, False)])
+    assert _paged(lambda fk, nk, c: next(pages))[1] == [1, 2, 3]
+    try:
+        _paged(lambda fk, nk, c: ({"output1": [1]}, True))
+        raise AssertionError("should raise")
+    except RuntimeError:
+        pass
     print("kis_client self-check ok")
 
 

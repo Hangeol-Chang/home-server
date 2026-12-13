@@ -11,6 +11,7 @@
 	let lineCanvas = $state(null);
 	let barCanvas = $state(null);
 	let charts = [];
+	let detail = $state(null);
 
 	const won = (v) => (v == null ? '-' : new Intl.NumberFormat('ko-KR').format(Math.round(v)) + '원');
 	const pct = (v) => (v == null ? '-' : (v > 0 ? '+' : '') + v.toFixed(2) + '%');
@@ -53,7 +54,11 @@
 					data: months.map((m) => m.holdings.find((h) => h.name === n)?.eval ?? 0)
 				}))
 			},
-			options: { responsive: true, scales: { x: { stacked: true }, y: { stacked: true } } }
+			options: {
+				responsive: true,
+				scales: { x: { stacked: true }, y: { stacked: true } },
+				onClick: (_, els) => { if (els.length) detail = months[els[0].index]; }
+			}
 		});
 		charts = [line, bar];
 	}
@@ -71,6 +76,31 @@
 	{#if data.months.length}
 		<canvas bind:this={lineCanvas}></canvas>
 		<canvas bind:this={barCanvas}></canvas>
+		{#if detail}
+			<!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
+			<div class="overlay" onclick={() => (detail = null)}>
+				<div class="modal" onclick={(e) => e.stopPropagation()}>
+					<h3>{detail.month}</h3>
+					<p>잔고 <b>{won(detail.balance)}</b></p>
+					{#if detail.holdings.length}
+						<table>
+							<tbody>
+								{#each [...detail.holdings].sort((a, b) => b.eval - a.eval) as h}
+									<tr>
+										<td>{h.name}</td>
+										<td class="r">{won(h.eval)}</td>
+										<td class="r">{detail.balance ? ((h.eval / detail.balance) * 100).toFixed(1) : '-'}%</td>
+									</tr>
+								{/each}
+							</tbody>
+						</table>
+					{:else}
+						<p class="note">보유 종목 없음</p>
+					{/if}
+					<button onclick={() => (detail = null)}>닫기</button>
+				</div>
+			</div>
+		{/if}
 	{:else}
 		<p class="note">아직 스냅샷이 없습니다.</p>
 	{/if}
@@ -83,4 +113,8 @@
 	.nums b { font-size: 1.2rem; }
 	canvas { margin-top: 1rem; max-height: 320px; }
 	.err { color: #e74c3c; }
+	.overlay { position: fixed; inset: 0; background: rgba(0, 0, 0, 0.5); display: flex; align-items: center; justify-content: center; z-index: 1000; }
+	.modal { background: var(--bg-color, #fff); color: inherit; padding: 1rem 1.25rem; border-radius: 8px; min-width: 280px; max-width: 90vw; max-height: 80vh; overflow: auto; }
+	.modal table { width: 100%; margin: 0.5rem 0; }
+	.modal .r { text-align: right; }
 </style>

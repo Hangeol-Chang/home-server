@@ -332,11 +332,15 @@ def delete_tier(tier_id: int):
 
 @router.get("/pending-transactions")
 def get_pending_transactions(start_date: date_type = Query(...), end_date: date_type = Query(...)):
-    """등록대기 거래 조회 (status='pending'만). 통계와 무관."""
+    """등록대기 거래 조회 (status='pending'만). 통계와 무관.
+    같은 가맹점명(merchant)으로 가장 최근 등록된 거래의 분류를 추천값(class_id/category_id/sub_category_id)으로 함께 반환."""
     with get_db_connection() as conn:
         rows = conn.execute("""
-            SELECT id, pay_no, merchant, cost, date FROM pending_transactions
-            WHERE status = 'pending' AND date BETWEEN ? AND ? ORDER BY date, id
+            SELECT p.id, p.pay_no, p.merchant, p.cost, p.date, a.class_id, a.category_id, a.sub_category_id
+            FROM pending_transactions p
+            LEFT JOIN assets a ON a.id = (
+                SELECT id FROM assets WHERE merchant = p.merchant ORDER BY date DESC, id DESC LIMIT 1)
+            WHERE p.status = 'pending' AND p.date BETWEEN ? AND ? ORDER BY p.date, p.id
         """, (start_date.isoformat(), end_date.isoformat())).fetchall()
         return [dict(r) for r in rows]
 

@@ -24,6 +24,7 @@
 	// 폼 데이터
 	let formData = $state({
 		name: '',
+		merchant: '',
 		cost: '',
 		category_id: '',
 		sub_category_id: '',
@@ -98,6 +99,7 @@
 				if (initialTransaction && isFirstLoad) {
 					selectedClass = initialTransaction.class_id;
 					formData.name = initialTransaction.name;
+					formData.merchant = initialTransaction.merchant || '';
 					formData.cost = String(Math.abs(initialTransaction.cost));
 					formData.date = initialTransaction.date;
 					formData.description = initialTransaction.description || '';
@@ -109,6 +111,7 @@
 					formData.date = initialDate;
 					if (pending) {
 						formData.name = pending.merchant;
+						formData.merchant = pending.merchant;
 						formData.cost = String(Math.abs(pending.cost));
 						// 같은 가맹점의 이전 거래 분류를 추천값으로 사용
 						if (pending.category_id) {
@@ -139,7 +142,8 @@
 				sub_category_id: formData.sub_category_id ? parseInt(formData.sub_category_id) : undefined,
 				date: formData.date,
 				description: formData.description || undefined,
-				merchant: !initialTransaction && pending ? pending.merchant : undefined,
+				// 수정 시엔 비워도 전송해 지울 수 있게 함
+				merchant: formData.merchant.trim() || (initialTransaction?.id ? '' : undefined),
 			};
 
 			if (initialTransaction && initialTransaction.id) {
@@ -212,6 +216,7 @@
 	function resetForm() {
 		formData = {
 			name: '',
+			merchant: '',
 			cost: '',
 			category_id: categories[0]?.id || '',
 			sub_category_id: '',
@@ -296,6 +301,17 @@
 				bind:value={formData.name}
 				placeholder="예: 점심 식사, 월급 등"
 				required
+			/>
+		</div>
+
+		<!-- 가맹점명 -->
+		<div class="form-group">
+			<label for="merchant">가맹점명 (선택)</label>
+			<input
+				id="merchant"
+				type="text"
+				bind:value={formData.merchant}
+				placeholder="예: 메가엠지씨커피 용인신갈점"
 			/>
 		</div>
 

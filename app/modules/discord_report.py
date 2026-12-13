@@ -514,7 +514,7 @@ def init_scheduler():
 
     scheduler.add_job(
         check_naverpay,
-        trigger=CronTrigger(hour=0, minute=10, timezone='Asia/Seoul'),
+        trigger=CronTrigger(minute=10, timezone='Asia/Seoul'),  # 매시간 10분
         id='naverpay_checker',
         replace_existing=True
     )

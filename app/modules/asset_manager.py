@@ -328,6 +328,30 @@ def delete_tier(tier_id: int):
             "tier": dict(tier)
         }
 
+# ===== Pending Transactions (등록대기) API =====
+
+@router.get("/pending-transactions")
+def get_pending_transactions(start_date: date_type = Query(...), end_date: date_type = Query(...)):
+    """등록대기 거래 조회 (status='pending'만). 통계와 무관."""
+    with get_db_connection() as conn:
+        rows = conn.execute("""
+            SELECT id, pay_no, merchant, cost, date FROM pending_transactions
+            WHERE status = 'pending' AND date BETWEEN ? AND ? ORDER BY date, id
+        """, (start_date.isoformat(), end_date.isoformat())).fetchall()
+        return [dict(r) for r in rows]
+
+@router.put("/pending-transactions/{pending_id}")
+def resolve_pending_transaction(pending_id: int, body: dict):
+    """등록대기 거래를 확정(confirmed) 또는 무시(dismissed)로 변경"""
+    new_status = body.get("status")
+    if new_status not in ("confirmed", "dismissed"):
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="status must be confirmed or dismissed")
+    with get_db_connection() as conn:
+        cur = conn.execute("UPDATE pending_transactions SET status = ? WHERE id = ?", (new_status, pending_id))
+        if cur.rowcount == 0:
+            raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Pending transaction not found")
+        return {"id": pending_id, "status": new_status}
+
 # ===== Transactions (거래) CRUD API =====
 
 @router.post("/transactions", response_model=AssetTransaction, status_code=status.HTTP_201_CREATED)

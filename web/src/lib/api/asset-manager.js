@@ -3,6 +3,15 @@ import { buildUrl, ENDPOINTS, apiGet, apiPost, apiPut, apiDelete } from './confi
 
 const API_BASE = buildUrl(ENDPOINTS.assetManager);
 
+// ===== Pending Transactions (등록대기) =====
+export async function getPendingTransactions(startDate, endDate) {
+	return apiGet(`${API_BASE}/pending-transactions`, { start_date: startDate, end_date: endDate });
+}
+
+export async function resolvePendingTransaction(id, status) {
+	return apiPut(`${API_BASE}/pending-transactions/${id}`, { status });
+}
+
 // ===== Classes (거래 분류) =====
 export async function getClasses() {
 	return apiGet(`${API_BASE}/classes`);

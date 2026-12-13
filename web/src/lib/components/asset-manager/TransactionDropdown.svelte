@@ -9,6 +9,9 @@
 		dailyData = {},
 		onAddTransaction = () => {},
 		onEditTransaction = () => {},
+		pendingTransactions = [],
+		onConfirmPending = () => {},
+		onDismissPending = () => {},
 		mode = 'date', // 'date' | 'list'
 		title = '' // Used in 'list' mode
 	} = $props();
@@ -36,6 +39,10 @@
 		return transactions.filter((t) => t.date === selectedDate);
 	}
 
+	function getPendingForDate() {
+		return mode === 'date' && selectedDate ? pendingTransactions.filter((t) => t.date === selectedDate) : [];
+	}
+
 	function getDayData() {
 		if (mode === 'list') {
 			return transactions.reduce((acc, t) => {
@@ -52,6 +59,7 @@
 {#if visible && (selectedDate || mode === 'list')}
 	{@const dayTransactions = getTransactionsForDate()}
 	{@const dayData = getDayData()}
+	{@const dayPending = getPendingForDate()}
 	<div class="dropdown-overlay" onclick={close} role="presentation"></div>
 	<div class="transaction-dropdown">
 		<div class="dropdown-header">
@@ -69,8 +77,29 @@
 			</div>
 		</div>
 		<div class="dropdown-content">
+			{#if dayPending.length > 0}
+				<div class="pending-list">
+					{#each dayPending as p (p.id)}
+						<div
+							class="pending-row"
+							role="button"
+							tabindex="0"
+							onclick={() => onConfirmPending(p)}
+							onkeydown={(e) => e.key === 'Enter' && onConfirmPending(p)}
+						>
+							<span class="pending-tag">등록대기</span>
+							<span class="pending-name">{p.merchant}</span>
+							<span class="pending-cost">-{formatCurrency(Math.abs(p.cost))}원</span>
+							<button
+								class="pending-dismiss"
+								onclick={(e) => { e.stopPropagation(); onDismissPending(p); }}
+							>무시</button>
+						</div>
+					{/each}
+				</div>
+			{/if}
 			{#if dayTransactions.length === 0}
-				<p class="no-transactions">거래 내역이 없습니다.</p>
+				{#if dayPending.length === 0}<p class="no-transactions">거래 내역이 없습니다.</p>{/if}
 			{:else}
 				<div class="table-wrapper">
 					<table class="data-table compact">
@@ -267,6 +296,55 @@
 
 	.clickable-row:hover {
 		background-color: var(--bg-tertiary) !important;
+	}
+
+	.pending-list {
+		display: flex;
+		flex-direction: column;
+		gap: 6px;
+		margin-bottom: 16px;
+	}
+
+	.pending-row {
+		display: flex;
+		align-items: center;
+		gap: 10px;
+		padding: 8px 10px;
+		border-radius: var(--radius-md);
+		background: rgba(255, 152, 0, 0.12);
+		cursor: pointer;
+	}
+
+	.pending-row:hover {
+		background: rgba(255, 152, 0, 0.2);
+	}
+
+	.pending-tag {
+		font-size: 11px;
+		color: #e65100;
+		white-space: nowrap;
+	}
+
+	.pending-name {
+		flex: 1;
+		font-size: 15px;
+		color: var(--text-primary);
+	}
+
+	.pending-cost {
+		font-size: 14px;
+		color: #e65100;
+		white-space: nowrap;
+	}
+
+	.pending-dismiss {
+		border: 1px solid var(--border-color);
+		border-radius: var(--radius-md);
+		background: var(--bg-secondary);
+		color: var(--text-secondary);
+		font-size: 12px;
+		padding: 2px 8px;
+		cursor: pointer;
 	}
 
 	.no-transactions {

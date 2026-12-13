@@ -1,6 +1,6 @@
 <script>
 	import { tabNav } from '$lib/tabNav.js';
-	import { createTransaction, updateTransaction, deleteTransaction, getCategories, getSubCategories, getTiers } from '$lib/api/asset-manager.js';
+	import { createTransaction, updateTransaction, resolvePendingTransaction, deleteTransaction, getCategories, getSubCategories, getTiers } from '$lib/api/asset-manager.js';
 	import { onMount, untrack } from 'svelte';
 	import { device } from '$lib/stores/device';
 	import TransactionTypeIcon from '$lib/components/ui/TransactionTypeIcon.svelte';
@@ -11,6 +11,7 @@
 		onCancel = null,
 		initialDate = null,
 		initialTransaction = null,
+		pending = null, // 등록대기 건 {id, merchant, cost, date}: 저장 성공 시 confirmed 처리
 		standalone = false,
 	} = $props();
 
@@ -106,6 +107,10 @@
 					loadCategoriesAndTiers();
 				} else if (initialDate && isFirstLoad) {
 					formData.date = initialDate;
+					if (pending) {
+						formData.name = pending.merchant;
+						formData.cost = String(Math.abs(pending.cost));
+					}
 					loadCategoriesAndTiers();
 				} else if (isFirstLoad) {
 					loadCategoriesAndTiers();
@@ -138,6 +143,13 @@
 				console.log('거래 등록 요청:', transactionData);
 				const result = await createTransaction(transactionData);
 				console.log('거래 등록 성공:', result);
+				if (pending) {
+					try {
+						await resolvePendingTransaction(pending.id, 'confirmed');
+					} catch (e) {
+						console.error('등록대기 확정 처리 실패:', e);
+					}
+				}
 			}
 			
 			// 성공 시 폼 리셋

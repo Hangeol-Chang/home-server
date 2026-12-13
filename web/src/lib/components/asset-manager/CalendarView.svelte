@@ -1,7 +1,7 @@
 <script>
 	import FilterChip from '$lib/components/ui/FilterChip.svelte';
 	import { onMount } from 'svelte';
-	import { getTransactions } from '$lib/api/asset-manager.js';
+	import { getTransactions, getPendingTransactions, resolvePendingTransaction } from '$lib/api/asset-manager.js';
 	import TransactionDropdown from './TransactionDropdown.svelte';
 	import TransactionForm from './TransactionForm.svelte';
 	import { device } from '$lib/stores/device';
@@ -17,6 +17,8 @@
 	let isFormOpen = $state(false);
 	let formDate = $state(null);
 	let editTransaction = $state(null);
+	let pendingTx = $state([]); // 등록대기 (통계에 포함하지 않음)
+	let formPending = $state(null);
 
 	// 티어 필터 상태 (name -> boolean, true=visible)
 	let tierFilters = $state({});
@@ -48,6 +50,13 @@
 	function toggleCategory(c) {
 		hidden = hidden.includes(c) ? hidden.filter((h) => h !== c) : [...hidden, c];
 	}
+
+	// 날짜별 등록대기 합계 (dailyData와 분리: 통계·주간합계에 섞이지 않게)
+	let pendingByDate = $derived.by(() => {
+		const m = {};
+		pendingTx.forEach((p) => (m[p.date] = (m[p.date] || 0) + Math.abs(p.cost)));
+		return m;
+	});
 
 	// 날짜별 거래 집계 데이터
 	let dailyData = $derived.by(() => {
@@ -129,6 +138,7 @@
 			});
 
 			transactions = data;
+			pendingTx = await getPendingTransactions(startDate, endDate).catch(() => []);
 		} catch (err) {
 			console.error('Failed to load calendar data:', err);
 			error = '데이터를 불러오는데 실패했습니다.';
@@ -250,6 +260,7 @@
 	function handleAddTransaction(date) {
 		formDate = date;
 		editTransaction = null;
+		formPending = null;
 		isFormOpen = true;
 		// 드롭다운은 닫기
 		dropdownVisible = false;
@@ -258,8 +269,22 @@
 	function handleEditTransaction(transaction) {
 		formDate = transaction.date;
 		editTransaction = transaction;
+		formPending = null;
 		isFormOpen = true;
 		dropdownVisible = false;
+	}
+
+	function handleConfirmPending(p) {
+		formDate = p.date;
+		editTransaction = null;
+		formPending = p;
+		isFormOpen = true;
+		dropdownVisible = false;
+	}
+
+	async function handleDismissPending(p) {
+		await resolvePendingTransaction(p.id, 'dismissed');
+		await loadData();
 	}
 
 	async function handleFormSuccess() {
@@ -329,7 +354,7 @@
 							<div
 								class="calendar-day clickable"
 								class:today={isToday(dayInfo.date)}
-								class:has-data={dayInfo.data.earn > 0 || dayInfo.data.spend > 0 || dayInfo.data.save > 0}
+								class:has-data={dayInfo.data.earn > 0 || dayInfo.data.spend > 0 || dayInfo.data.save > 0 || pendingByDate[dayInfo.date] > 0}
 								class:selected={selectedDate === dayInfo.date}
 								onclick={() => handleDayClick(dayInfo.date)}
 								onkeydown={(e) => e.key === 'Enter' && handleDayClick(dayInfo.date)}
@@ -348,6 +373,12 @@
 										<div class="amount earn">
 											<span class="amount-full">+{formatCurrency(dayInfo.data.earn)}</span>
 											<span class="amount-compact">+{formatCurrencyCompact(dayInfo.data.earn)}</span>
+										</div>
+									{/if}
+									{#if pendingByDate[dayInfo.date] > 0}
+										<div class="amount pending">
+											<span class="amount-full">?{formatCurrency(pendingByDate[dayInfo.date])}</span>
+											<span class="amount-compact">?{formatCurrencyCompact(pendingByDate[dayInfo.date])}</span>
 										</div>
 									{/if}
 								</div>
@@ -408,6 +439,9 @@
 		{dailyData}
 		onAddTransaction={handleAddTransaction}
 		onEditTransaction={handleEditTransaction}
+		pendingTransactions={pendingTx}
+		onConfirmPending={handleConfirmPending}
+		onDismissPending={handleDismissPending}
 	/>
 </div>
 
@@ -416,6 +450,7 @@
 		bind:isOpen={isFormOpen} 
 		initialDate={formDate}
 		initialTransaction={editTransaction}
+		pending={formPending}
 		onSuccess={handleFormSuccess} 
 	/>
 {/if}
@@ -544,6 +579,11 @@
 	.amount.spend {
 		color: var(--danger);
 		background: rgba(244, 67, 54, 0.1);
+	}
+
+	.amount.pending {
+		color: #e65100;
+		background: rgba(255, 152, 0, 0.15);
 	}
 
     /* Media Queries matching module-calendar.css breakpoints */

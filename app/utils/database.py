@@ -125,6 +125,19 @@ def init_database():
             )
         """)        
         
+        # 등록대기 거래 (네이버페이 메일 등). assets와 분리해 통계에 섞이지 않게 한다.
+        cursor.execute("""
+            CREATE TABLE IF NOT EXISTS pending_transactions (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                pay_no TEXT NOT NULL UNIQUE,
+                merchant TEXT NOT NULL,
+                cost REAL NOT NULL,
+                date DATE NOT NULL,
+                status TEXT NOT NULL DEFAULT 'pending',
+                created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+            )
+        """)
+
         # 7. asset_sub_categories 테이블 (새로 추가)
         cursor.execute("""
             CREATE TABLE IF NOT EXISTS asset_sub_categories (

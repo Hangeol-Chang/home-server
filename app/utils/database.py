@@ -138,6 +138,13 @@ def init_database():
             )
         """)
 
+        # 반영 완료한 취소 메일 (같은 취소를 매시간 다시 차감하지 않기 위함)
+        cursor.execute("""
+            CREATE TABLE IF NOT EXISTS pending_cancels (
+                key TEXT PRIMARY KEY
+            )
+        """)
+
         # 7. asset_sub_categories 테이블 (새로 추가)
         cursor.execute("""
             CREATE TABLE IF NOT EXISTS asset_sub_categories (

@@ -17,7 +17,7 @@
 	let defaultIncome = $state(3200000);
 	let transactions = $state([]);
 	let loading = $state(true);
-	let stockRate = $state(null); // 이번 달 주식 수익률(입출금 미반영). 실패 시 null → '-'
+	let stockRate = $state(null); // 이번 달 주식 수익률. 실패 시 null → '-'
 	onMount(() => {
 		getStockOverview().then((d) => (stockRate = d.month_return)).catch(() => {});
 	});

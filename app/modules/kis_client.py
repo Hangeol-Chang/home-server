@@ -189,10 +189,42 @@ def snapshot(market: str):
         print(f"[KIS] snapshot {market} failed: {e}")
 
 
-# ── 월별 집계 ───────────────────────────────────────────────────────
+# ── 월별 집계 / TWR ─────────────────────────────────────────────────
+
+def _compound(rates):
+    p = 1.0
+    for r in rates:
+        p *= 1 + r
+    return p
+
+
+def _twr_daily(summ, holds):
+    """입출금을 몰라도 되는 일 수익률: Σ 전일수량×(오늘단가−전일단가) / 전일 총잔고.
+    단가=평가금액/수량, 시장별 최신 스냅샷을 이월(carry-forward). 입금·추가매수는 전일 수량에 없어 수익에 안 섞인다.
+    ponytail: 스냅샷 누락일은 직전 스냅샷과 비교(그 사이 매매는 오차), CMA/예수금은 수익 0."""
+    tot = {(d, m): t for d, m, t, *_ in summ}
+    pos = {}  # (d,m) -> {symbol: (qty, eval)}
+    for d, m, sym, _n, q, ev in holds:
+        pos.setdefault((d, m), {})[sym] = (q, ev)
+    state_tot, state_pos, prev, out = {}, {}, None, {}
+    for d in sorted({d for d, _ in tot}):
+        for m in {m for dd, m in tot if dd == d}:
+            state_tot[m], state_pos[m] = tot[(d, m)], pos.get((d, m), {})
+        cur = ({(m, s): v for m, ps in state_pos.items() for s, v in ps.items()}, sum(state_tot.values()))
+        if prev and prev[1] > 0:
+            pnl = 0.0
+            for k, (q0, e0) in prev[0].items():
+                q1, e1 = cur[0].get(k, (0, 0))
+                if q0 > 0 and q1 > 0:
+                    pnl += q0 * (e1 / q1 - e0 / q0)
+            out[d] = pnl / prev[1]
+        prev = cur
+    return out
+
+
 
 def build_overview(summ, holds, this_month):
-    """summ: [(date,market,total,pnl,pchs)], holds: [(date,market,name,eval)].
+    """summ: [(date,market,total,pnl,pchs)], holds: [(date,market,symbol,name,qty,eval)].
     월별 = 시장별 그 달 마지막 스냅샷을 합산. 반환 dict."""
     last = {}  # (month, market) -> last date
     for d, m, *_ in summ:
@@ -204,27 +236,17 @@ def build_overview(summ, holds, this_month):
         if last[(d[:7], m)] == d:
             mo = months.setdefault(d[:7], {"month": d[:7], "balance": 0, "holdings": {}})
             mo["balance"] += total
-    for d, m, name, ev in holds:
+    for d, m, _sym, name, _q, ev in holds:
         if last.get((d[:7], m)) == d:
             h = months[d[:7]]["holdings"]
             h[name] = h.get(name, 0) + ev
     series = [{"month": k, "balance": v["balance"],
                "holdings": [{"name": n, "eval": e} for n, e in v["holdings"].items()]}
               for k, v in sorted(months.items())]
-    # 최신 스냅샷 기준 전체 수익률 (KIS 평가손익/매입, 입출금 미반영)
-    latest = {}
-    for d, m, total, pnl, pchs in summ:
-        if m not in latest or d > latest[m][0]:
-            latest[m] = (d, total, pnl, pchs)
-    pnl = sum(v[2] for v in latest.values())
-    pchs = sum(v[3] for v in latest.values())
-    total_rate = pnl / pchs * 100 if pchs else None
-    # 이번 달 = (현재 − 전월말 잔고)/전월말. 입출금 미반영. ponytail: 전월 스냅샷 없으면 None
-    cur = next((s for s in series if s["month"] == this_month), None)
-    prev = [s for s in series if s["month"] < this_month]
-    month_rate = None
-    if cur and prev and prev[-1]["balance"]:
-        month_rate = (cur["balance"] - prev[-1]["balance"]) / prev[-1]["balance"] * 100
+    daily = _twr_daily(summ, holds)  # {날짜: 일 수익률}
+    total_rate = (_compound(daily.values()) - 1) * 100 if daily else None
+    mine = [r for d, r in daily.items() if d[:7] == this_month]
+    month_rate = (_compound(mine) - 1) * 100 if mine else None
     return {"balance": series[-1]["balance"] if series else None,
             "total_return": total_rate, "month_return": month_rate, "months": series}
 
@@ -234,7 +256,7 @@ def overview():
     with get_db_connection() as conn:
         c = conn.cursor()
         summ = [tuple(r) for r in c.execute("SELECT date,market,total_eval,pnl,pchs FROM kis_summary")]
-        holds = [tuple(r) for r in c.execute("SELECT date,market,name,eval_krw FROM kis_holdings")]
+        holds = [tuple(r) for r in c.execute("SELECT date,market,symbol,name,qty,eval_krw FROM kis_holdings")]
     return build_overview(summ, holds, datetime.now(TZ["KR"]).strftime("%Y-%m"))
 
 
@@ -248,13 +270,23 @@ def _self_check():
     summ = [("2026-11-28", "KR", 100, 0, 100), ("2026-11-30", "KR", 110, 10, 100),
             ("2026-11-30", "US", 50, 0, 50),
             ("2026-12-10", "KR", 132, 32, 100), ("2026-12-11", "KR", 144, 44, 100)]
-    holds = [("2026-11-28", "KR", "A", 100), ("2026-11-30", "KR", "A", 110), ("2026-11-30", "US", "B", 50),
-             ("2026-12-11", "KR", "A", 144)]
+    holds = [("2026-11-28", "KR", "a", "A", 1, 100), ("2026-11-30", "KR", "a", "A", 1, 110),
+             ("2026-11-30", "US", "b", "B", 1, 50), ("2026-12-11", "KR", "a", "A", 1, 144)]
     o = build_overview(summ, holds, "2026-12")
     assert [m["balance"] for m in o["months"]] == [160, 144]
     assert {h["name"]: h["eval"] for h in o["months"][0]["holdings"]} == {"A": 110, "B": 50}
-    assert round(o["month_return"], 2) == -10.0  # (144-160)/160
     assert build_overview([], [], "2026-12")["balance"] is None
+    # TWR: 100주×1000원, 2일차 +10% , 3일차 입금(현금 +1000만, 수량 불변) → 수익률 0, 4일차 추가매수 후 -10%
+    S = [("2026-12-01", "KR", 100000, 0, 0), ("2026-12-02", "KR", 110000, 0, 0),
+         ("2026-12-03", "KR", 1110000, 0, 0), ("2026-12-04", "KR", 1110000 - 10000 - 1000, 0, 0)]
+    H = [("2026-12-01", "KR", "x", "X", 100, 100000), ("2026-12-02", "KR", "x", "X", 100, 110000),
+         ("2026-12-03", "KR", "x", "X", 100, 110000),
+         ("2026-12-04", "KR", "x", "X", 110, 110 * 900)]  # 추가매수 10주, 단가 1100→900
+    d = _twr_daily(S, H)
+    assert abs(d["2026-12-02"] - 0.10) < 1e-9 and abs(d["2026-12-03"]) < 1e-9  # 입금은 수익 아님
+    assert abs(d["2026-12-04"] - 100 * (900 - 1100) / 1110000) < 1e-9
+    r = build_overview(S, H, "2026-12")
+    assert abs(r["month_return"] - r["total_return"]) < 1e-9 and r["month_return"] > 0
     # CMA 파서
     assert parse_cma({"output2": {"tot_asst_amt": "1,000"}})[1] == [{"symbol": "CMA", "name": "CMA", "qty": 0, "eval": 1000.0}]
     assert parse_cma({"output2": [{}]}) is None

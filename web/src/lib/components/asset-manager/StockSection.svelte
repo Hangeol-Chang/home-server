@@ -72,7 +72,6 @@
 		<div><span>전체 수익률</span><b>{pct(data.total_return)}</b></div>
 		<div><span>이번 달 수익률</span><b>{pct(data.month_return)}</b></div>
 	</div>
-	<p class="note">수익률은 입출금을 반영하지 않습니다.</p>
 	{#if data.months.length}
 		<canvas bind:this={lineCanvas}></canvas>
 		<canvas bind:this={barCanvas}></canvas>

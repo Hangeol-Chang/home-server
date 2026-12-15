@@ -313,15 +313,20 @@
 					<h2>거래 분류</h2>
 				</div>
 				<div class="section-content">
-					<div class="class-grid">
-						{#each classes as classItem}
-							<div class="class-card">
-								<div class="class-info">
-									<h3>{classItem.display_name}</h3>
-									<p class="class-name">{classItem.name}</p>
-								</div>
-							</div>
-						{/each}
+					<div class="table-wrapper">
+						<table class="data-table compact">
+							<thead>
+								<tr><th>표시명</th><th>코드명</th></tr>
+							</thead>
+							<tbody>
+								{#each classes as classItem}
+									<tr>
+										<td>{classItem.display_name}</td>
+										<td class="class-name">{classItem.name}</td>
+									</tr>
+								{/each}
+							</tbody>
+						</table>
 					</div>
 				</div>
 			</section>
@@ -817,11 +822,11 @@
 		display: flex;
 		align-items: center;
 		gap: 8px;
-		padding: 10px 20px;
-		background: var(--bg-secondary);
-		border: 1px solid var(--border-color);
+		padding: 8px 12px;
+		background: transparent;
+		border: none;
 		border-radius: var(--radius-md);
-		color: var(--text-primary);
+		color: var(--text-secondary);
 		text-decoration: none;
 		font-weight: 400;
 		transition: all 0.2s;
@@ -839,37 +844,15 @@
 	}
 
 	.manage-section {
-		background: var(--bg-primary);
-		border: 1px solid var(--border-color);
-		border-radius: var(--radius-md);
-		padding: 24px;
+		padding: 16px 0;
+		border-top: 1px solid var(--border-color);
 	}
 
-	.class-grid {
-		display: grid;
-		grid-template-columns: repeat(auto-fit, minmax(120px, 1fr));
-		gap: 16px;
-	}
-
-	.class-card {
-		background: var(--bg-secondary);
-		border: 2px solid var(--border-color);
-		border-radius: var(--radius-md);
-		padding: 8px 12px;
-	}
-	.class-info {
-		display: flex;
-		justify-content: space-between;
-		align-items: center;
-	}
-
-	.class-info h3 {
-		font-size: 1.2rem;
-		color: var(--text-primary);
+	.manage-section:first-child {
+		border-top: none;
 	}
 
 	.class-name {
-		font-size: 0.9rem;
 		color: var(--text-tertiary);
 		font-family: monospace;
 	}
@@ -912,7 +895,7 @@
 	.delete-btn {
 		padding: 8px;
 		background: transparent;
-		border: 1px solid var(--border-color);
+		border: none;
 		border-radius: var(--radius-md);
 		color: var(--text-tertiary);
 		cursor: pointer;
@@ -922,14 +905,13 @@
 
 	.delete-btn:hover {
 		background: var(--bg-danger);
-		border-color: var(--danger);
 		color: var(--danger);
 	}
 
 	.edit-btn {
 		padding: 8px;
 		background: transparent;
-		border: 1px solid var(--border-color);
+		border: none;
 		border-radius: var(--radius-md);
 		color: var(--text-tertiary);
 		cursor: pointer;
@@ -939,7 +921,6 @@
 
 	.edit-btn:hover {
 		background: var(--primary-weak);
-		border-color: var(--primary);
 		color: var(--ink);
 	}
 
@@ -948,8 +929,6 @@
 		max-height: 600px;
 		overflow-y: auto;
 		overflow-x: auto;
-		border-radius: var(--radius-md);
-		border: 1px solid var(--border-color);
 	}
 
 	.table-wrapper::-webkit-scrollbar {
@@ -1142,10 +1121,6 @@
 				}
 			}
 
-			.class-grid {
-				gap: 4px;
-			}
-
 			.form-group {
 				flex-direction: column;
 				align-items: stretch;
@@ -1180,11 +1155,6 @@
 
 			.section-header h2 {
 				font-size: 1.2rem;
-			}
-
-			.class-grid {
-				grid-template-columns: 1fr 1fr;
-				gap: 6px;
 			}
 
 			.badge {

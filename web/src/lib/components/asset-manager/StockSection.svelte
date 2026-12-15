@@ -64,6 +64,7 @@
 				data: { labels, datasets: [...bars, line] },
 				options: {
 					responsive: true,
+					plugins: { legend: { display: false } },
 					scales: { x: { stacked: true }, y: { stacked: true } },
 					onClick: (_, els) => {
 						const m = els.length && yearMonths[els[0].index];

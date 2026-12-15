@@ -36,7 +36,7 @@
 
 	.app-main {
 		flex: 1;
-		max-width: 1800px;
+		max-width: 1200px;
 		width: 100%;
 		margin: 0 auto;
 		padding: 8px;

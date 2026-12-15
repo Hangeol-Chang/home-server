@@ -120,7 +120,7 @@
 	}
 
 	.header-content {
-		max-width: 1800px;
+		max-width: 1200px;
 		margin: 0 auto;
 		padding: 8px 12px;
 		display: flex;

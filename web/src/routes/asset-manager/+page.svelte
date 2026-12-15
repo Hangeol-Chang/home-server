@@ -227,7 +227,7 @@
 	}
 
 	.asset-manager-page {
-		max-width: 1800px;
+		max-width: 1200px;
 		margin: 0 auto;
 		padding: 12px;
 	}

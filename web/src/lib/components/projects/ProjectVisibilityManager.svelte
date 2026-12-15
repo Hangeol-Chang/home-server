@@ -65,6 +65,16 @@
 		cursor: pointer;
 	}
 
+	.visibility-item input {
+		flex-shrink: 0;
+	}
+
+	@media (max-width: 768px) {
+		.visibility-item {
+			min-height: 24px;
+		}
+	}
+
 	.visibility-item:hover {
 		background: var(--bg-secondary);
 	}

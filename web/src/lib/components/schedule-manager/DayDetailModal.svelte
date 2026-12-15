@@ -352,7 +352,19 @@
         padding: 20px;
     }
 
+    @media (max-width: 768px) {
+        .checkbox {
+            width: 24px;
+            height: 24px;
+        }
+    }
+
     @media (max-width: 480px) {
+        .item-title {
+            min-width: 0;
+            overflow-wrap: anywhere;
+        }
+
         .modal-container {
             max-height: calc(100dvh - 16px);
         }

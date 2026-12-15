@@ -153,6 +153,12 @@
 		accent-color: var(--accent-color, #4285F4);
 	}
 
+	@media (max-width: 768px) {
+		.remember-me {
+			min-height: 24px;
+		}
+	}
+
 	.remember-me span {
 		user-select: none;
 	}

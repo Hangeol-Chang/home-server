@@ -382,6 +382,18 @@
 
 
     @media (max-width: 768px) {
+        .checkbox-wrapper input[type="checkbox"] {
+            flex-shrink: 0;
+            width: 18px;
+            height: 18px;
+        }
+
+        .checkbox-wrapper label {
+            display: flex;
+            align-items: center;
+            min-height: 24px;
+        }
+
         .budget-grid {
             grid-template-columns: 1fr 1fr;
             gap: 16px;

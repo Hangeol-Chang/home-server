@@ -599,6 +599,15 @@
         accent-color: var(--text-primary);
     }
 
+    /* 좁은 화면: 보이는 크기(12px)는 두고 눌림 영역만 24px로 (칩 높이 18px 한도) */
+    @media (max-width: 768px) {
+        .todo-checkbox {
+            width: 24px;
+            height: 18px;
+            margin: -2px -2px -2px -4px;
+        }
+    }
+
     /* 제목 텍스트 */
     .item-title {
         flex: 1;

@@ -892,6 +892,30 @@
 		cursor: pointer;
 	}
 
+	/* 모달 공통 .form-group(세로 정렬, input 100%)이 체크박스를 늘리지 않게 */
+	@media (max-width: 768px) {
+		.form-group.checkbox-group label {
+			min-height: 24px;
+		}
+	}
+
+	@media (max-width: 480px) {
+		.form-group.checkbox-group {
+			flex-direction: row;
+			align-items: center;
+		}
+
+		.form-group.checkbox-group label {
+			width: auto;
+		}
+
+		.form-group.checkbox-group input[type='checkbox'] {
+			flex-shrink: 0;
+			width: 18px;
+			height: 18px;
+		}
+	}
+
 	.delete-btn {
 		padding: 8px;
 		background: transparent;

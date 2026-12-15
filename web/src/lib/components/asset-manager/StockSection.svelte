@@ -8,10 +8,16 @@
 
 	let data = $state(null);
 	let error = $state('');
-	let lineCanvas = $state(null);
-	let barCanvas = $state(null);
+	let canvas = $state(null);
 	let charts = [];
 	let detail = $state(null);
+
+	// 올해 1~12월, 스냅샷 없는 달은 null
+	const yearMonths = $derived.by(() => {
+		const y = new Date().getFullYear();
+		return Array.from({ length: 12 }, (_, i) =>
+			data?.months.find((m) => m.month === `${y}-${String(i + 1).padStart(2, '0')}`) ?? null);
+	});
 
 	const won = (v) => (v == null ? '-' : new Intl.NumberFormat('ko-KR').format(Math.round(v)) + '원');
 	const pct = (v) => (v == null ? '-' : (v > 0 ? '+' : '') + v.toFixed(2) + '%');
@@ -31,36 +37,41 @@
 	}
 
 	function draw() {
-		const months = data?.months ?? [];
-		if (!months.length || !lineCanvas || !barCanvas) return;
+		if (!yearMonths.some(Boolean) || !canvas) return;
 		charts.forEach((c) => c.destroy());
-		const labels = months.map((m) => m.month);
+		const labels = yearMonths.map((_, i) => `${i + 1}월`);
 
-		const line = new Chart(lineCanvas, {
-			type: 'line',
-			data: { labels, datasets: [{ label: '잔고', data: months.map((m) => m.balance), borderColor: getChartColor(2), tension: 0.2 }] },
-			options: { responsive: true, plugins: { legend: { display: false } } }
-		});
-
-		// 종목 순서 = 최초 등장 순 → 한 그래프 안에서 종목=같은 색
-		const names = [...new Set(months.flatMap((m) => m.holdings.map((h) => h.name)))];
-		const bar = new Chart(barCanvas, {
+		// 종목 순서 = 최초 등장 순 → 한 차트 안에서 종목=같은 색
+		const names = [...new Set(yearMonths.flatMap((m) => m?.holdings.map((h) => h.name) ?? []))];
+		const bars = names.map((n, i) => ({
 			type: 'bar',
-			data: {
-				labels,
-				datasets: names.map((n, i) => ({
-					label: n,
-					backgroundColor: getChartColor(i),
-					data: months.map((m) => m.holdings.find((h) => h.name === n)?.eval ?? 0)
-				}))
-			},
-			options: {
-				responsive: true,
-				scales: { x: { stacked: true }, y: { stacked: true } },
-				onClick: (_, els) => { if (els.length) detail = months[els[0].index]; }
-			}
-		});
-		charts = [line, bar];
+			label: n,
+			backgroundColor: getChartColor(i),
+			stack: 'eval',
+			order: 1,
+			data: yearMonths.map((m) => (m ? (m.holdings.find((h) => h.name === n)?.eval ?? 0) : null))
+		}));
+		const line = {
+			type: 'line',
+			label: '잔고',
+			borderColor: getChartColor(names.length),
+			order: 0,
+			tension: 0.2,
+			data: yearMonths.map((m) => m?.balance ?? null)
+		};
+		charts = [
+			new Chart(canvas, {
+				data: { labels, datasets: [...bars, line] },
+				options: {
+					responsive: true,
+					scales: { x: { stacked: true }, y: { stacked: true } },
+					onClick: (_, els) => {
+						const m = els.length && yearMonths[els[0].index];
+						if (m) detail = m;
+					}
+				}
+			})
+		];
 	}
 </script>
 
@@ -72,9 +83,8 @@
 		<div><span>전체 수익률</span><b>{pct(data.total_return)}</b></div>
 		<div><span>이번 달 수익률</span><b>{pct(data.month_return)}</b></div>
 	</div>
-	{#if data.months.length}
-		<canvas bind:this={lineCanvas}></canvas>
-		<canvas bind:this={barCanvas}></canvas>
+	{#if yearMonths.some(Boolean)}
+		<canvas bind:this={canvas}></canvas>
 		{#if detail}
 			<!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
 			<div class="overlay" onclick={() => (detail = null)}>

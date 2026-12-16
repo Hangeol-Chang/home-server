@@ -9,12 +9,12 @@
 	import '$lib/styles/module-common.css';
 
 	// 'gdrive' | 'fb' (File Browser)
-	let source = $state('gdrive');
+	let source = $state('fb');
 	let uploads = $state([]); // { name, progress, error }
 	let fileInput = $state(null);
 	const SOURCES = [
-		{ value: 'gdrive', label: 'Google Drive' },
-		{ value: 'fb', label: 'File Browser' }
+		{ value: 'fb', label: 'File Browser' },
+		{ value: 'gdrive', label: 'Google Drive' }
 	];
 	const contentUrl = (file, download = false) =>
 		source === 'fb' ? getFbContentUrl(file.id, download) : getFileContentUrl(file.id);

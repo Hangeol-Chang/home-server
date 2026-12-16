@@ -96,7 +96,8 @@ async def get_content(request: Request, path: str, download: bool = False):
     """Range 요청을 그대로 전달 → 비디오 탐색/스트리밍 가능."""
     p = _norm(path)
     fwd = {"Range": request.headers["Range"]} if "Range" in request.headers else None
-    r = await _send("GET", "/api/resources/download", {"file": p, "inline": "true"}, headers=fwd, stream=True)
+    # inline=true를 붙이면 File Browser가 audio/video를 403으로 막는다. inline 처리는 아래 헤더로 직접 한다.
+    r = await _send("GET", "/api/resources/download", {"file": p}, headers=fwd, stream=True)
     if r.status_code not in (200, 206):
         await r.aclose()
         raise HTTPException(r.status_code, "파일을 가져올 수 없습니다.")

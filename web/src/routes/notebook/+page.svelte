@@ -206,6 +206,14 @@
 		}
 	}
 
+	function handleWindowKeydown(e) {
+		if (e.key === 'Escape') fullscreen = false;
+		if ((e.ctrlKey || e.metaKey) && (e.code === 'KeyS' || e.key?.toLowerCase() === 's')) {
+			e.preventDefault();
+			if ((selectedFile || isCreating) && !isSaving) handleSave();
+		}
+	}
+
 	async function handleSave() {
 		if (isCreating && !newFileName.trim()) {
 			alert('파일명을 입력해주세요.');
@@ -467,7 +475,7 @@
 </svelte:head>
 
 <!-- 컨텍스트 메뉴 닫기 (전역 클릭) -->
-<svelte:window onkeydown={(e) => e.key === 'Escape' && (fullscreen = false)} onclick={closeContextMenu} oncontextmenu={closeContextMenu} />
+<svelte:window onkeydowncapture={handleWindowKeydown} onclick={closeContextMenu} oncontextmenu={closeContextMenu} />
 <svelte:document onvisibilitychange={handleVisibility} />
 
 <div class="notebook-page" class:mobile={$device.isMobile} class:tablet={$device.isTablet}>

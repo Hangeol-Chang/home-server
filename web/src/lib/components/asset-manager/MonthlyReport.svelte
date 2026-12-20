@@ -17,9 +17,13 @@
 	let defaultIncome = $state(3200000);
 	let transactions = $state([]);
 	let loading = $state(true);
-	let stockRate = $state(null); // 이번 달 주식 수익률. 실패 시 null → '-'
+	let stockMonths = $state([]);
+	// 선택한 달의 주식 수익률. 스냅샷 없거나 조회 실패 시 null → '-'
+	let stockRate = $derived(
+		stockMonths.find((m) => m.month === `${year}-${String(month).padStart(2, '0')}`)?.return ?? null
+	);
 	onMount(() => {
-		getStockOverview().then((d) => (stockRate = d.month_return)).catch(() => {});
+		getStockOverview().then((d) => (stockMonths = d.months)).catch(() => {});
 	});
 	let error = $state('');
 
@@ -204,8 +208,7 @@
 			savePercent: savePercent.toFixed(1),
 			balancePercent: balancePercent.toFixed(1),
             tierSegments,
-			circumference,
-			usingDefault: earn_total === 0
+			circumference
 		};
 	});
 
@@ -285,9 +288,6 @@
 										<td class="cell-label">
 											<span class="cell-icon"><TransactionTypeIcon type="earn" /></span>
 											<span>수익</span>
-											{#if chartData().usingDefault}
-												<span class="cell-badge">d</span>
-											{/if}
 										</td>
 										<td class="cell-amount text-right">
 											<span class="masked-container">

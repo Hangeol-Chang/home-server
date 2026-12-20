@@ -244,6 +244,9 @@ def build_overview(summ, holds, this_month):
                "holdings": [{"name": n, "eval": e} for n, e in v["holdings"].items()]}
               for k, v in sorted(months.items())]
     daily = _twr_daily(summ, holds)  # {날짜: 일 수익률}
+    for s in series:
+        rs = [r for d, r in daily.items() if d[:7] == s["month"]]
+        s["return"] = (_compound(rs) - 1) * 100 if rs else None
     total_rate = (_compound(daily.values()) - 1) * 100 if daily else None
     mine = [r for d, r in daily.items() if d[:7] == this_month]
     month_rate = (_compound(mine) - 1) * 100 if mine else None

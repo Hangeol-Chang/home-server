@@ -16,7 +16,7 @@ from typing import Optional
 
 LLM_MODEL_PATH = os.path.expanduser(os.getenv(
     "LLM_MODEL_PATH",
-    "/usr/share/ollama/.ollama/models/blobs/sha256-1278394b693672ac2799eadc9a83fd98259a6a88a40acfb1dcaa6c6fc895a606",
+    "/usr/share/ollama/.ollama/models/blobs/sha256-a8bdd07a49b895083bb1420bb895ad9ab3e3b8f7d5cc42c7582ca0fa765eede2",
 ))
 LLM_NUM_CTX = int(os.getenv("LLM_NUM_CTX", "16384"))
 LLM_N_THREADS = int(os.getenv("LLM_N_THREADS", str(os.cpu_count() or 4)))

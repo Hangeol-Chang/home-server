@@ -12,7 +12,8 @@
 		{ name: 'Schedule', href: '/schedule-manager', icon: 'schedule' },
 		{ name: 'Notebook', href: '/notebook', icon: 'notebook' },
 		{ name: 'Projects', href: '/projects', icon: 'projects' },
-		{ name: 'Drive', href: '/drive', icon: 'drive' }
+		{ name: 'Drive', href: '/drive', icon: 'drive' },
+		{ name: 'Slides', href: '/slides/', icon: 'slides' }
 	];
 	const hiddenModules = [
 		{ name: 'Chat', href: '/chat', icon: 'chat' },
@@ -28,7 +29,7 @@
 <div class="home-page" class:mobile={$device.isMobile} class:tablet={$device.isTablet}>
 	<nav class="module-nav">
 		{#each modules as mod}
-			<a href={mod.href} class="module-btn">
+			<a href={mod.href} class="module-btn" data-sveltekit-reload>
 				<span class="module-icon"><ModuleIcon name={mod.icon} /></span>
 				<span class="module-name">{mod.name}</span>
 			</a>
@@ -40,7 +41,7 @@
 	{#if expanded}
 		<nav class="module-nav hidden-nav">
 			{#each hiddenModules as mod}
-				<a href={mod.href} class="module-btn">
+				<a href={mod.href} class="module-btn" data-sveltekit-reload>
 					<span class="module-icon"><ModuleIcon name={mod.icon} /></span>
 					<span class="module-name">{mod.name}</span>
 				</a>

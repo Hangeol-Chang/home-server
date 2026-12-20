@@ -64,6 +64,7 @@
 							<a href="/schedule-manager" class="menu-dropdown-item">일정관리</a>
 							<a href="/notebook" class="menu-dropdown-item">노트북</a>
 							<a href="/projects" class="menu-dropdown-item">프로젝트</a>
+							<a href="/slides/" class="menu-dropdown-item" data-sveltekit-reload>슬라이드</a>
 							<a href="/chat" class="menu-dropdown-item">채팅</a>
 							<a href="/test" class="menu-dropdown-item">시스템 테스트</a>
 						</div>

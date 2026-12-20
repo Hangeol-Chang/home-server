@@ -22,6 +22,9 @@
 		<path d="M20.5 11.5a8 8 0 0 1-8 8 8 8 0 0 1-3.6-.85L4 20l1.35-4.9A8 8 0 1 1 20.5 11.5z"></path>
 	{:else if name === 'drive'}
 		<path d="M17.5 19H6.5a4 4 0 0 1-.6-7.95 5.5 5.5 0 0 1 10.7-2.8A4.5 4.5 0 0 1 17.5 19z"></path>
+	{:else if name === 'slides'}
+		<rect x="3" y="4" width="18" height="12" rx="2"></rect>
+		<path d="M12 16v4M8 20h8"></path>
 	{:else if name === 'test'}
 		<path d="M14.7 6.3a3.5 3.5 0 0 1-4.6 4.6L4 17l3 3 6.1-6.1a3.5 3.5 0 0 1 4.6-4.6l-2.4 2.4-2.6-2.6z"></path>
 	{/if}

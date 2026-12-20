@@ -10,7 +10,7 @@
 
 	let uploads = $state([]); // { name, progress, error }
 	let fileInput = $state(null);
-	const contentUrl = getFbContentUrl;
+	const contentUrl = (file, download = false) => getFbContentUrl(file.id, download);
 
 	let items = $state([]);
 	let breadcrumb = $state([{ id: null, name: '홈' }]);
@@ -689,16 +689,14 @@
 		<div class="error-banner">{error}</div>
 	{/if}
 
-	{#if selected.length}
-		<div class="sel-bar">
+	<div class="sel-bar" class:idle={!selected.length} inert={!selected.length}>
 			<span>{selected.length}개 선택</span>
 			<button class="btn-secondary" onclick={bulkZip}><PackageOpen size={16} strokeWidth={1.75} /> ZIP 다운로드</button>
 			<button class="btn-secondary" onclick={() => (moveDlg = { items: selected, action: 'move' })}><FolderInput size={16} strokeWidth={1.75} /> 이동</button>
 			<button class="btn-secondary" onclick={() => (moveDlg = { items: selected, action: 'copy' })}><Copy size={16} strokeWidth={1.75} /> 복사</button>
 			<button class="btn-danger" onclick={bulkDelete}><Trash2 size={16} strokeWidth={1.75} /> 삭제</button>
 			<button class="btn-cancel" onclick={() => (selected = [])}>선택 해제</button>
-		</div>
-	{/if}
+	</div>
 
 	<!-- File list -->
 	<!-- svelte-ignore a11y_no_static_element_interactions -->
@@ -751,7 +749,7 @@
 							<th class="col-check"><input type="checkbox" checked={allSelected} onchange={toggleAll} aria-label="전체 선택" /></th>
 						
 						<th class="col-name">이름</th>
-						<th class="col-date">촬영일</th>
+						<th class="col-date">날짜</th>
 						<th class="col-size">크기</th>
 						<th class="col-action"></th>
 					</tr>
@@ -935,7 +933,8 @@
 	.file-row.drop-hover td { background: var(--primary-weak); }
 	.card.drop-hover .thumb { background: var(--primary-weak); }
 	.band { position: fixed; z-index: 900; pointer-events: none; border: 1px solid var(--primary); background: color-mix(in srgb, var(--primary), transparent 70%); }
-	.sel-bar { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-bottom: 12px; font-size: 0.85rem; }
+	.sel-bar.idle { visibility: hidden; }
+	.sel-bar { min-height: 44px; display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-bottom: 12px; font-size: 0.85rem; }
 	.sel-bar span { font-weight: 600; margin-right: 4px; }
 	.file-list.drag-over { outline: 2px dashed var(--accent); outline-offset: -2px; }
 	.col-check { width: 32px; padding-right: 0 !important; }

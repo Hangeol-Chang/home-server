@@ -351,6 +351,9 @@ def get_pending_transactions(start_date: date_type = Query(...), end_date: date_
             item["class_id"] = prev["class_id"] if prev else None
             item["category_id"] = prev["category_id"] if prev else None
             item["sub_category_id"] = prev["sub_category_id"] if prev else None
+            if not prev and item["pay_no"].startswith("bank:"):  # 은행 입금은 수익으로 추천
+                earn = conn.execute("SELECT id FROM asset_classes WHERE name = 'earn'").fetchone()
+                item["class_id"] = earn["id"] if earn else None
             result.append(item)
         return result
 

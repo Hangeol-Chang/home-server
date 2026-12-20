@@ -22,9 +22,8 @@ export const ENDPOINTS = {
 	notebook: '/notebook',
 	projects: '/projects',
 	chat: '/chat',
-	gdrive: '/gdrive',
 	filebrowser: '/filebrowser',
-		test: '/test',
+	test: '/test',
 	// 추가 모듈들...
 };
 

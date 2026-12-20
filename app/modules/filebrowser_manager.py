@@ -1,12 +1,16 @@
+import json
 import os
+import re
+from datetime import datetime
 import mimetypes
 from pathlib import Path
 from urllib.parse import quote
 
 import httpx
 from dotenv import load_dotenv
-from fastapi import APIRouter, HTTPException, Query, Request
-from fastapi.responses import StreamingResponse
+from fastapi import APIRouter, Body, HTTPException, Query, Request
+from fastapi.responses import Response, StreamingResponse
+from pydantic import BaseModel
 
 load_dotenv(Path(__file__).resolve().parent.parent / "env" / ".env")
 
@@ -62,6 +66,22 @@ def _msg(r, default: str) -> str:
         return r.text or default
 
 
+_TS_RE = re.compile(r"(?<!\d)((?:19|20)\d{2})[-_.]?(0[1-9]|1[0-2])[-_.]?(0[1-9]|[12]\d|3[01])(?:[ _T.-]?([01]\d|2[0-3])[.:_-]?([0-5]\d)[.:_-]?([0-5]\d))?(?!\d)")
+
+
+def _taken_at(name: str, modified: str | None) -> str | None:
+    """촬영 시각: 파일명(20261203_174445, 2026-12-03 17.44.45 등)에서 추출, 없으면 수정시각.
+    ponytail: mp4/EXIF 내부 메타데이터는 읽지 않음. 파일명 규칙이 없는 파일은 수정시각 사용."""
+    m = _TS_RE.search(name)
+    if m:
+        y, mo, d, h, mi, se = (int(x) if x else 0 for x in m.groups())
+        try:
+            return datetime(y, mo, d, h, mi, se).isoformat()
+        except ValueError:
+            pass
+    return modified
+
+
 def _norm(path: str) -> str:
     p = "/" + path.strip("/")
     if ".." in p.split("/"):
@@ -84,6 +104,8 @@ async def list_files(path: str = Query(default="/")):
             "size": None if it["type"] == "directory" else it.get("size"),
             "modifiedTime": it.get("modified"),
             "mimeType": "folder" if it["type"] == "directory" else (mimetypes.guess_type(it["name"])[0] or it["type"]),
+            "hasPreview": bool(it.get("hasPreview")),
+            "takenAt": None if it["type"] == "directory" else _taken_at(it["name"], it.get("modified")),
         }
         for it in (data.get("folders") or []) + (data.get("files") or [])
     ]
@@ -167,3 +189,125 @@ async def delete(path: str):
     if r.status_code not in (200, 204):
         raise HTTPException(r.status_code, _msg(r, "삭제 실패"))
     return {"ok": True}
+
+
+class MoveBody(BaseModel):
+    items: list[str]
+    dest: str  # 대상 폴더 경로
+    action: str = "move"  # move | copy
+    overwrite: bool = False
+
+
+async def _patch(action: str, pairs: list[tuple[str, str]], overwrite: bool = False):
+    body = {
+        "action": action,
+        "overwrite": overwrite,
+        "items": [{"fromSource": FB_SOURCE, "fromPath": a, "toSource": FB_SOURCE, "toPath": b} for a, b in pairs],
+    }
+    r = await _send("PATCH", "/api/resources", headers={"Content-Type": "application/json"}, content=json.dumps(body).encode())
+    if r.status_code not in (200, 204):
+        raise HTTPException(r.status_code, _msg(r, "작업 실패"))
+    try:
+        failed = r.json().get("failed") or []
+    except Exception:
+        failed = []
+    if failed:
+        raise HTTPException(409, f"{len(failed)}개 실패: {failed[0].get('message', '')}")
+    return {"ok": True}
+
+
+@router.post("/move")
+async def move(body: MoveBody):
+    """여러 항목을 dest 폴더로 이동/복사."""
+    if body.action not in ("move", "copy"):
+        raise HTTPException(400, "action은 move 또는 copy")
+    dest = _norm(body.dest).rstrip("/")
+    pairs = []
+    for it in body.items:
+        src = _norm(it)
+        if src == "/":
+            raise HTTPException(400, "루트는 옮길 수 없습니다.")
+        if dest == src or dest.startswith(src + "/"):
+            raise HTTPException(400, "폴더를 자기 자신 안으로 옮길 수 없습니다.")
+        pairs.append((src, f"{dest}/{src.rsplit('/', 1)[-1]}"))
+    return await _patch(body.action, pairs, body.overwrite)
+
+
+@router.post("/rename")
+async def rename(path: str, name: str):
+    src = _norm(path)
+    if src == "/" or not name.strip() or "/" in name:
+        raise HTTPException(400, "잘못된 이름")
+    parent = src.rsplit("/", 1)[0]
+    return await _patch("rename", [(src, f"{parent}/{name.strip()}")])
+
+
+@router.get("/search")
+async def search(q: str, path: str = "/"):
+    p = _norm(path)
+    r = await _send("GET", "/api/tools/search", {"query": q, "scope": f"{FB_SOURCE}:{p}"})
+    if r.status_code != 200:
+        raise HTTPException(r.status_code, _msg(r, "검색 실패"))
+    items = []
+    for it in r.json() or []:
+        full = "/" + it["path"].strip("/")
+        is_dir = it.get("type") == "directory"
+        items.append({
+            "id": full, "name": full.rsplit("/", 1)[-1], "dir": full.rsplit("/", 1)[0] or "/",
+            "isFolder": is_dir, "size": None if is_dir else it.get("size"), "modifiedTime": it.get("modified"),
+            "mimeType": "folder" if is_dir else (mimetypes.guess_type(full)[0] or it.get("type")),
+            "hasPreview": bool(it.get("hasPreview")),
+            "takenAt": None if is_dir else _taken_at(full.rsplit("/", 1)[-1], it.get("modified")),
+        })
+    return {"items": items}
+
+
+@router.get("/zip")
+async def zip_download(path: list[str] = Query(...)):
+    """파일/폴더 여러 개를 zip으로 스트리밍."""
+    paths = [_norm(x) for x in path]
+    r = await _send("GET", "/api/resources/download", {"algo": "zip", "file": paths}, stream=True)
+    if r.status_code != 200:
+        await r.aclose()
+        raise HTTPException(r.status_code, "압축 다운로드 실패")
+    name = (paths[0].rsplit("/", 1)[-1] if len(paths) == 1 else "download") or "download"
+
+    async def body():
+        try:
+            async for chunk in r.aiter_raw(1024 * 1024):
+                yield chunk
+        finally:
+            await r.aclose()
+
+    return StreamingResponse(
+        body(), media_type="application/zip",
+        headers={"Content-Disposition": f"attachment; filename*=UTF-8''{quote(name)}.zip"},
+    )
+
+
+@router.get("/text")
+async def read_text(path: str):
+    p = _norm(path)
+    r = await _send("GET", "/api/resources", {"path": p, "content": "true"})
+    if r.status_code != 200:
+        raise HTTPException(r.status_code, _msg(r, "읽기 실패"))
+    return {"content": r.json().get("content", "")}
+
+
+@router.put("/text")
+async def write_text(path: str, content: str = Body(embed=True)):
+    p = _norm(path)
+    r = await _send("PUT", "/api/resources", {"path": p}, content=content.encode())
+    if r.status_code not in (200, 201, 204):
+        raise HTTPException(r.status_code, _msg(r, "저장 실패"))
+    return {"ok": True}
+
+
+@router.get("/thumb")
+async def thumb(path: str, size: str = "small"):
+    p = _norm(path)
+    r = await _send("GET", "/api/resources/preview", {"path": p, "size": size})
+    if r.status_code != 200:
+        raise HTTPException(r.status_code, "썸네일 없음")
+    return Response(r.content, media_type=r.headers.get("Content-Type", "image/jpeg"),
+                    headers={"Cache-Control": "private, max-age=3600"})

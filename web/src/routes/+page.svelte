@@ -12,7 +12,7 @@
 		{ name: 'Schedule', href: '/schedule-manager', icon: 'schedule' },
 		{ name: 'Notebook', href: '/notebook', icon: 'notebook' },
 		{ name: 'Projects', href: '/projects', icon: 'projects' },
-		{ name: 'Google Drive', href: '/gdrive', icon: 'gdrive' }
+		{ name: 'Drive', href: '/drive', icon: 'drive' }
 	];
 	const hiddenModules = [
 		{ name: 'Chat', href: '/chat', icon: 'chat' },

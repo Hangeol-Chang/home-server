@@ -30,3 +30,30 @@ export const mkdirFb = (path) =>
 
 export const deleteFb = (path) =>
 	apiRequest(`${API_BASE}/files?path=${encodeURIComponent(path)}`, { method: 'DELETE' });
+
+export const renameFb = (path, name) =>
+	apiRequest(`${API_BASE}/rename?path=${encodeURIComponent(path)}&name=${encodeURIComponent(name)}`, { method: 'POST' });
+
+/** action: 'move' | 'copy' */
+export const moveFb = (items, dest, action = 'move', overwrite = false) =>
+	apiRequest(`${API_BASE}/move`, {
+		method: 'POST',
+		headers: { 'Content-Type': 'application/json' },
+		body: JSON.stringify({ items, dest, action, overwrite })
+	});
+
+export const searchFb = (q, path = '/') => apiGet(`${API_BASE}/search`, { q, path });
+
+export const getFbZipUrl = (paths) =>
+	`${API_BASE}/zip?${paths.map((p) => `path=${encodeURIComponent(p)}`).join('&')}`;
+
+export const getFbThumbUrl = (path) => `${API_BASE}/thumb?path=${encodeURIComponent(path)}`;
+
+export const readFbText = (path) => apiGet(`${API_BASE}/text`, { path });
+
+export const writeFbText = (path, content) =>
+	apiRequest(`${API_BASE}/text?path=${encodeURIComponent(path)}`, {
+		method: 'PUT',
+		headers: { 'Content-Type': 'application/json' },
+		body: JSON.stringify({ content })
+	});

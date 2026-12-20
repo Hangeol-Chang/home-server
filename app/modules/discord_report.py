@@ -316,8 +316,47 @@ def generate_weekly_report(week_start: str, week_end: str, send_discord: bool = 
     return content
 
 
+def _merchant_data(cursor, user_prompt: str):
+    """요청에 거래처명이 있으면 해당 지출만 코드에서 집계해 (키워드, 텍스트)로 반환합니다. 없으면 None."""
+    import re
+    cursor.execute("""
+        SELECT a.date, a.name, a.cost, COALESCE(a.description, '') FROM assets a
+        JOIN asset_classes ac ON a.class_id = ac.id
+        WHERE ac.name = 'spend' ORDER BY a.date
+    """)
+    rows = [tuple(r) for r in cursor.fetchall()]
+    squash = lambda t: "".join(t.split())
+
+    # 따옴표로 지정한 이름 우선, 없으면 거래명/설명에 쓰인 단어(3자 이상)가 요청에 있는지 확인
+    keywords = {squash(k) for k in re.findall(r"""["'“‘]([^"'“”‘’]{2,})["'”’]""", user_prompt)}
+    if not keywords:
+        cursor.execute("SELECT display_name FROM asset_categories UNION SELECT name FROM asset_sub_categories")
+        generic = {r[0] for r in cursor.fetchall()} | {"보고서", "분기별", "정기결제", "자동등록"}
+        words = {w for r in rows for w in f"{r[1]} {r[3]}".split() if len(w) >= 3}
+        keywords = {w for w in words - generic if w in squash(user_prompt)}
+
+    hits = [r for r in rows if any(k in squash(r[1]) or k in squash(r[3]) for k in keywords)]
+    if not hits:
+        return None
+
+    def table(title, key):
+        sums = {}
+        for d, _, cost, _ in hits:
+            cnt, total = sums.get(key(d), (0, 0))
+            sums[key(d)] = (cnt + 1, total + cost)
+        return f"[{title}]\n" + "\n".join(f"{k}: {c}건 {t:,.0f}원" for k, (c, t) in sums.items())
+
+    text = "\n\n".join([
+        f"전체 기간 {hits[0][0]} ~ {hits[-1][0]}: {len(hits)}건 {sum(r[2] for r in hits):,.0f}원",
+        table("연도별", lambda d: d[:4]),
+        table("분기별", lambda d: f"{d[:4]}년 {(int(d[5:7]) + 2) // 3}분기"),
+        table("월별", lambda d: d[:7]),
+    ])
+    return ", ".join(sorted(keywords)), text
+
+
 def generate_custom_report(user_prompt: str, send_discord: bool = True) -> str:
-    """사용자 정의 프롬프트로 최근 6개월 거래 데이터를 분석합니다."""
+    """사용자 정의 프롬프트로 분석합니다. 거래처명이 있으면 그 거래만, 없으면 최근 6개월 합계를 씁니다."""
     from datetime import date
     import calendar as _calendar
 
@@ -348,8 +387,9 @@ def generate_custom_report(user_prompt: str, send_discord: bool = True) -> str:
             ORDER BY month DESC, total DESC
         """, (start_date, end_date))
         rows = cursor.fetchall()
+        merchant = _merchant_data(cursor, user_prompt)
 
-    if not rows:
+    if not rows and not merchant:
         return "⚠️ 분석할 거래 데이터가 없습니다."
 
     type_label = {'spend': '지출', 'earn': '수입', 'save': '저축'}
@@ -371,6 +411,15 @@ def generate_custom_report(user_prompt: str, send_discord: bool = True) -> str:
 {data_text}
 
 규칙: Discord 메시지 형식(마크다운+이모지), 한국어, 500자 이내"""
+
+    if merchant:
+        prompt = f"""아래는 '{merchant[0]}' 관련 지출만 골라 미리 집계한 결과입니다. 이 데이터로 다음 요청을 분석해 주세요.
+
+요청: {user_prompt}
+
+{merchant[1]}
+
+규칙: 금액과 건수는 위 값을 그대로 옮기고 다시 계산하지 말 것. 없는 내용을 지어내지 말 것. Discord 메시지 형식(마크다운+이모지), 한국어, 500자 이내"""
 
     try:
         content = _call_llm(prompt, "커스텀")

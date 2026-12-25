@@ -589,7 +589,7 @@
     /* Media Queries matching module-calendar.css breakpoints */
     @media (max-width: 768px) {
         .week-stats-column {
-            width: 60px;
+            width: 48px;
         }
 
         .amount-full {
@@ -602,6 +602,67 @@
         
         .amount {
             font-size: 10px;
+            width: calc(100% - 4px);
+            margin: 1px 2px;
+            padding: 1px 2px;
+        }
+
+        /* 필터: 줄바꿈 대신 가로 스크롤 */
+        .chart-header {
+            flex-direction: column;
+            align-items: stretch;
+            gap: 6px;
+            margin-bottom: 8px;
+        }
+
+        .month-nav {
+            justify-content: center;
+            gap: 8px;
+        }
+
+        .filters,
+        .category-filter {
+            flex-wrap: nowrap;
+            justify-content: flex-start;
+            overflow-x: auto;
+            scrollbar-width: none;
+            -webkit-overflow-scrolling: touch;
+        }
+
+        .filters::-webkit-scrollbar,
+        .category-filter::-webkit-scrollbar {
+            display: none;
+        }
+
+        .category-filter {
+            margin-bottom: 8px;
+        }
+
+        .filters :global(.filter-chip),
+        .category-filter :global(.filter-chip) {
+            flex-shrink: 0;
+            white-space: nowrap;
+            min-height: 30px;
+            font-size: 0.75rem;
+        }
+
+        .calendar-container {
+            gap: 4px;
+        }
+
+        /* 인라인 height:60px 덮어쓰기 */
+        .calendar-container :global(.calendar-weekday) {
+            height: 36px !important;
+        }
+
+        .calendar-container :global(.calendar-day) {
+            min-height: 56px;
+            padding: 2px 0;
+        }
+
+        .calendar-container :global(.day-number) {
+            padding: 1px 3px;
+            font-size: 0.75rem;
         }
     }
 </style>

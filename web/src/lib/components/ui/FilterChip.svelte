@@ -47,9 +47,4 @@
 		height: 8px;
 		border-radius: 50%;
 	}
-	@media (max-width: 768px) {
-		.filter-chip {
-			min-height: 44px;
-		}
-	}
 </style>

@@ -1,5 +1,5 @@
 """한국투자증권(KIS) 위탁계좌(01) 국내+해외 잔고 스냅샷 수집 + 주식 섹션 API.
-키는 app/env/.env (KIS_APP_KEY, KIS_APP_SECRET, KIS_CANO). 키/토큰은 로그·응답에 쓰지 않는다."""
+키는 app/env/.env (KIS_APP_KEY, KIS_APP_SECRET, KIS_CANO / KIS2_* = ISA·IRP). 키/토큰은 로그·응답에 쓰지 않는다."""
 import json
 import os
 import time
@@ -16,7 +16,7 @@ from utils.database import get_db_connection
 load_dotenv(Path(__file__).resolve().parent.parent / "env" / ".env")
 
 BASE = "https://openapi.koreainvestment.com:9443"
-TOKEN_FILE = Path(__file__).resolve().parent.parent / "data" / "kis_token.json"
+DATA = Path(__file__).resolve().parent.parent / "data"
 ACNT_PRDT = "01"
 TZ = {"KR": ZoneInfo("Asia/Seoul"), "US": ZoneInfo("America/New_York")}
 
@@ -25,33 +25,36 @@ router = APIRouter(prefix="/asset-manager/stocks", tags=["Stocks"])
 
 # ── 토큰 (24h 캐시, 발급은 분당 1회 제한) ───────────────────────────────
 
-def _token() -> str:
+def _token(app: str = "KIS") -> str:
+    """app: 'KIS'(위탁/CMA/연금) | 'KIS2'(ISA/IRP, 별도 앱키). 토큰 파일 앱별 분리."""
+    tf = DATA / ("kis_token.json" if app == "KIS" else f"{app.lower()}_token.json")
     try:
-        c = json.loads(TOKEN_FILE.read_text())
+        c = json.loads(tf.read_text())
         if c["expires_at"] > time.time() + 300:
             return c["token"]
     except Exception:
         pass
     r = requests.post(f"{BASE}/oauth2/tokenP", json={
         "grant_type": "client_credentials",
-        "appkey": os.environ["KIS_APP_KEY"], "appsecret": os.environ["KIS_APP_SECRET"],
+        "appkey": os.environ[f"{app}_APP_KEY"], "appsecret": os.environ[f"{app}_APP_SECRET"],
     }, timeout=15)
     j = r.json()
     if "access_token" not in j:  # 예: EGW00133(분당 1회 제한)
         raise RuntimeError(f"KIS token error: {j.get('error_code') or j.get('msg1') or r.status_code}")
-    TOKEN_FILE.write_text(json.dumps({"token": j["access_token"],
-                                      "expires_at": time.time() + int(j.get("expires_in", 86400))}))
-    os.chmod(TOKEN_FILE, 0o600)
+    tf.write_text(json.dumps({"token": j["access_token"],
+                              "expires_at": time.time() + int(j.get("expires_in", 86400))}))
+    os.chmod(tf, 0o600)
     return j["access_token"]
 
 
-def _get(path: str, tr_id: str, params: dict, acnt: str = ACNT_PRDT, cont: bool = False):
+def _get(path: str, tr_id: str, params: dict, acnt: str = ACNT_PRDT, cont: bool = False,
+         app: str = "KIS", cano: str | None = None):
     """(json, more). more = 응답 헤더 tr_cont가 M/F(다음 페이지 있음)."""
-    h = {"authorization": f"Bearer {_token()}", "appkey": os.environ["KIS_APP_KEY"],
-         "appsecret": os.environ["KIS_APP_SECRET"], "tr_id": tr_id, "custtype": "P"}
+    h = {"authorization": f"Bearer {_token(app)}", "appkey": os.environ[f"{app}_APP_KEY"],
+         "appsecret": os.environ[f"{app}_APP_SECRET"], "tr_id": tr_id, "custtype": "P"}
     if cont:
         h["tr_cont"] = "N"
-    p = {"CANO": os.environ["KIS_CANO"], "ACNT_PRDT_CD": acnt, **params}
+    p = {"CANO": cano or os.environ["KIS_CANO"], "ACNT_PRDT_CD": acnt, **params}
     r = requests.get(f"{BASE}{path}", headers=h, params=p, timeout=20)
     j = r.json()
     if j.get("rt_cd") != "0":
@@ -115,12 +118,12 @@ def parse_holdings(rows, eval_keys):
     return out
 
 
-def fetch_kr(acnt: str = ACNT_PRDT):
+def fetch_kr(acnt: str = ACNT_PRDT, app: str = "KIS", cano: str | None = None):
     j, rows = _paged(lambda fk, nk, cont: _get(
         "/uapi/domestic-stock/v1/trading/inquire-balance", "TTTC8434R", {
             "AFHR_FLPR_YN": "N", "OFL_YN": "", "INQR_DVSN": "02", "UNPR_DVSN": "01",
             "FUND_STTL_ICLD_YN": "N", "FNCG_AMT_AUTO_RDPT_YN": "N", "PRCS_DVSN": "00",
-            "CTX_AREA_FK100": fk, "CTX_AREA_NK100": nk}, acnt, cont))
+            "CTX_AREA_FK100": fk, "CTX_AREA_NK100": nk}, acnt, cont, app, cano))
     s = (j.get("output2") or [{}])[0]  # 요약은 마지막이 아닌 첫 페이지 기준(전체 합계 동일)
     hold = parse_holdings(rows, ["evlu_amt"])
     total = _num(s, ["tot_evlu_amt"])
@@ -165,11 +168,41 @@ def parse_cma(j):
         {"symbol": "CMA", "name": "CMA", "qty": 0, "eval": total}]
 
 
-FETCH = {"KR": lambda: fetch_kr(), "US": lambda: fetch_us(), "PN": lambda: fetch_kr("22"), "CMA": fetch_cma}
+def _kis2(env: str):
+    """KIS2_*_ACCOUNT='8자리-2자리' → (cano, 상품코드)"""
+    cano, prdt = os.environ[env].strip().split("-")
+    return cano, prdt
+
+
+def fetch_isa():
+    cano, prdt = _kis2("KIS2_ISA_ACCOUNT")
+    return fetch_kr(prdt, "KIS2", cano)
+
+
+def fetch_irp():
+    """IRP: 퇴직연금 잔고조회. 필드명 미검증 → 후보 키 (output2 요약, output1 종목)."""
+    cano, prdt = _kis2("KIS2_IRP_ACCOUNT")
+    j, _ = _get("/uapi/domestic-stock/v1/trading/pension/inquire-balance", "TTTC2208R",
+                {"ACCA_DVSN_CD": "00", "INQR_DVSN": "00", "CTX_AREA_FK100": "", "CTX_AREA_NK100": ""},
+                prdt, False, "KIS2", cano)
+    hold = parse_holdings(j.get("output1"), ["evlu_amt"])
+    o2 = j.get("output2") or {}
+    if isinstance(o2, list):
+        o2 = o2[0] if o2 else {}
+    total = _num(o2, ["tot_evlu_amt", "evlu_amt_smtl_amt", "scts_evlu_amt"])
+    if total is None:
+        total = sum(h["eval"] for h in hold)
+    return {"total": total, "cash": _num(o2, ["dnca_tot_amt"]) or 0,
+            "pnl": _num(o2, ["evlu_pfls_smtl_amt"]) or 0,
+            "pchs": _num(o2, ["pchs_amt_smtl_amt"]) or 0}, hold
+
+
+FETCH = {"KR": lambda: fetch_kr(), "US": lambda: fetch_us(), "PN": lambda: fetch_kr("22"), "CMA": fetch_cma,
+         "ISA": fetch_isa, "IRP": fetch_irp}
 
 
 def snapshot(market: str):
-    """market: 'KR' | 'US' | 'PN'(연금 22) | 'CMA'(21). 같은 (날짜,시장)은 덮어쓴다. 실패는 로그만."""
+    """market: 'KR' | 'US' | 'PN'(연금 22) | 'CMA'(21) | 'ISA' | 'IRP'(KIS2 앱). 같은 (날짜,시장)은 덮어쓴다. 실패는 로그만."""
     try:
         res = FETCH[market]()
         if res is None:

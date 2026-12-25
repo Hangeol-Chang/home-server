@@ -98,7 +98,7 @@ if __name__ == "__main__":
     # 서버 실행 (개발 환경)
     uvicorn.run(
         "main:app",
-        host="0.0.0.0",
+        host="127.0.0.1",  # 인증 없음: 외부 접근은 web(5173)의 /api 프록시로만
         port=5005,
         reload=True  # 코드 변경 시 자동 재시작
     )

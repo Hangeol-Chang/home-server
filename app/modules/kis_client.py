@@ -112,7 +112,10 @@ def parse_holdings(rows, eval_keys):
             qty = _num(r, ["hldg_qty", "cblc_qty13", "ovrs_cblc_qty"]) or 0
             if qty == 0 and ev == 0:
                 continue
-            out.append({"symbol": sym, "name": name, "qty": qty, "eval": ev})
+            out.append({"symbol": sym, "name": name, "qty": qty, "eval": ev,
+                        "avg": _num(r, ["pchs_avg_pric", "avg_unpr3"]),
+                        "price": _num(r, ["prpr", "ovrs_now_pric1", "now_pric2"]),
+                        "rate": _num(r, ["evlu_pfls_rt", "evlu_pfls_rt1"])})
         except Exception:
             continue
     return out
@@ -215,8 +218,10 @@ def snapshot(market: str):
             c.execute("INSERT OR REPLACE INTO kis_summary(date,market,total_eval,cash,pnl,pchs) VALUES(?,?,?,?,?,?)",
                       (day, market, s["total"], s["cash"], s["pnl"], s["pchs"]))
             c.execute("DELETE FROM kis_holdings WHERE date=? AND market=?", (day, market))
-            c.executemany("INSERT OR REPLACE INTO kis_holdings(date,market,symbol,name,qty,eval_krw) VALUES(?,?,?,?,?,?)",
-                          [(day, market, h["symbol"], h["name"], h["qty"], h["eval"]) for h in hold])
+            c.executemany("INSERT OR REPLACE INTO kis_holdings(date,market,symbol,name,qty,eval_krw,avg_price,price,pnl_rate) "
+                          "VALUES(?,?,?,?,?,?,?,?,?)",
+                          [(day, market, h["symbol"], h["name"], h["qty"], h["eval"],
+                            h.get("avg"), h.get("price"), h.get("rate")) for h in hold])
         print(f"[KIS] snapshot {market} {day}: {len(hold)} holdings")
     except Exception as e:
         print(f"[KIS] snapshot {market} failed: {e}")
@@ -300,7 +305,8 @@ def _self_check():
     # 방어적 파서: 이름 없는 행/평가금액 없는 행 스킵, 콤마 숫자 처리
     rows = [{"pdno": "005930", "prdt_name": "삼성전자", "hldg_qty": "3", "evlu_amt": "210,000"},
             {"pdno": "X", "hldg_qty": "1", "evlu_amt": "5"}, {"prdt_name": "무금액"}, "bad"]
-    assert parse_holdings(rows, ["evlu_amt"]) == [{"symbol": "005930", "name": "삼성전자", "qty": 3.0, "eval": 210000.0}]
+    assert parse_holdings(rows, ["evlu_amt"]) == [{"symbol": "005930", "name": "삼성전자", "qty": 3.0, "eval": 210000.0,
+                                                 "avg": None, "price": None, "rate": None}]
     assert parse_holdings(None, ["evlu_amt"]) == []
     # 월 집계: 시장별 월 마지막 스냅샷 합산, 전월 대비 수익률
     summ = [("2026-11-28", "KR", 100, 0, 100), ("2026-11-30", "KR", 110, 10, 100),

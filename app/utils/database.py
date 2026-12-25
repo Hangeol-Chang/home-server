@@ -334,6 +334,12 @@ def init_database():
                 PRIMARY KEY (date, market, symbol)
             )
         """)
+        for col in ("avg_price", "price", "pnl_rate"):
+            try:
+                cursor.execute(f"ALTER TABLE kis_holdings ADD COLUMN {col} REAL")
+            except sqlite3.OperationalError as e:
+                if "duplicate column name" not in str(e).lower():
+                    raise
 
         # 인덱스 생성
         cursor.execute("CREATE INDEX IF NOT EXISTS idx_assets_date ON assets(date)")

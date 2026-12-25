@@ -13,6 +13,7 @@
 		{ name: 'Notebook', href: '/notebook', icon: 'notebook' },
 		{ name: 'Projects', href: '/projects', icon: 'projects' },
 		{ name: 'Drive', href: '/drive', icon: 'drive' },
+		{ name: 'Invest', href: '/invest', icon: 'invest' },
 		{ name: 'Slides', href: '/slides/', icon: 'slides' }
 	];
 	const hiddenModules = [

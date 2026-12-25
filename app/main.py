@@ -6,7 +6,7 @@ from dotenv import load_dotenv
 from pathlib import Path
 
 # 라우터 임포트
-from modules import asset_manager, schedule_manager, notebook_manager, chat_manager, test_manager, projects_manager, filebrowser_manager, kis_client, bank_notification
+from modules import asset_manager, schedule_manager, notebook_manager, chat_manager, test_manager, projects_manager, filebrowser_manager, kis_client, bank_notification, invest_manager
 # 데이터베이스 초기화
 from utils.database import init_database
 # 디스코드 리포트 스케줄러
@@ -58,6 +58,7 @@ app.include_router(test_manager.router)
 app.include_router(projects_manager.router)
 app.include_router(kis_client.router)
 app.include_router(bank_notification.router)
+app.include_router(invest_manager.router)
 
 # 스케줄러 실행 (서버 시동 시)
 @app.on_event("startup")

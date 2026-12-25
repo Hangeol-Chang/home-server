@@ -21,6 +21,7 @@ export const ENDPOINTS = {
 	scheduleManager: '/schedule-manager',
 	notebook: '/notebook',
 	projects: '/projects',
+	invest: '/invest',
 	chat: '/chat',
 	filebrowser: '/filebrowser',
 	test: '/test',

@@ -21,6 +21,7 @@
 	let loading = $state(true);
 	let error = $state('');
 	let filter = $state('ALL');
+	let unlocked = $state(false); // 저장 안 함: 들어올 때마다 잠금
 
 	onMount(async () => {
 		try {
@@ -48,12 +49,18 @@
 	<title>투자 | Home Server</title>
 </svelte:head>
 
-<div class="invest">
+{#snippet money(text)}<data class="m"><bdi>{text}</bdi></data>{/snippet}
+
+<div class="invest" class:locked={!unlocked}>
 	<header class="page-header">
-		<div>
-			<h1>투자</h1>
-			<p class="subtitle">계좌별 잔고와 보유 종목</p>
-		</div>
+		<h1>Invest</h1>
+		<label class="unlock">
+			<input type="checkbox" role="switch" bind:checked={unlocked} aria-label="잠금 해제" />
+			<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" aria-hidden="true">
+				<rect x="5" y="11" width="14" height="10" rx="2" />
+				<path d={unlocked ? 'M8 11V7a4 4 0 0 1 8 0' : 'M8 11V7a4 4 0 0 1 8 0v4'} />
+			</svg>
+		</label>
 	</header>
 
 	{#if loading}
@@ -64,10 +71,10 @@
 		<div class="empty-state"><p>아직 스냅샷이 없습니다.</p></div>
 	{:else}
 		<section class="kpis">
-			<div class="kpi main"><span>총 평가금액</span><b>{won(total)}</b></div>
-			<div class="kpi"><span>평가손익</span><b class={tone(pnl)}>{sign(pnl)}원</b>
-				<small class={tone(pnl)}>{pchs ? ((pnl / pchs) * 100).toFixed(2) + '%' : ''}</small></div>
-			<div class="kpi"><span>예수금</span><b>{won(cash)}</b><small>{pct(cash, total)}</small></div>
+			<div class="kpi main"><span>총 평가금액</span><b>{@render money(won(total))}</b></div>
+			<div class="kpi"><span>평가손익</span><b class={tone(pnl)}>{@render money(sign(pnl) + '원')}</b>
+				<small class={tone(pnl)}>{#if pchs}{@render money(((pnl / pchs) * 100).toFixed(2) + '%')}{/if}</small></div>
+			<div class="kpi"><span>예수금</span><b>{@render money(won(cash))}</b><small>{@render money(pct(cash, total))}</small></div>
 		</section>
 
 		<section class="alloc">
@@ -75,7 +82,7 @@
 				{#each accounts as a, i}
 					{#if a.total > 0}
 						<div style="width:{(a.total / total) * 100}%; background:{getChartColor(i)}"
-							title="{LABEL[a.market] ?? a.market} {pct(a.total, total)}"></div>
+							title="{LABEL[a.market] ?? a.market}{unlocked ? ' ' + pct(a.total, total) : ''}"></div>
 					{/if}
 				{/each}
 			</div>
@@ -86,11 +93,11 @@
 				<button type="button" class="acard" class:on={filter === a.market}
 					onclick={() => (filter = filter === a.market ? 'ALL' : a.market)}>
 					<span class="t"><i style="background:{getChartColor(i)}"></i>{LABEL[a.market] ?? a.market}
-						<em>{pct(a.total, total)}</em></span>
+						<em>{@render money(pct(a.total, total))}</em></span>
 					<small>{a.number ?? ''}</small>
-					<b>{won(a.total)}</b>
+					<b>{@render money(won(a.total))}</b>
 					<small>
-						{#if a.pnl}<span class={tone(a.pnl)}>{sign(a.pnl)}원</span> · {/if}종목 {a.holdings.length}개{#if a.cash} · 예수금 {num(a.cash)}{/if}
+						{#if a.pnl}<span class={tone(a.pnl)}>{@render money(sign(a.pnl) + '원')}</span> · {/if}종목 {a.holdings.length}개{#if a.cash} · 예수금 {@render money(num(a.cash))}{/if}
 					</small>
 				</button>
 			{/each}
@@ -103,11 +110,11 @@
 				<div class="acct-head">
 					<h2>{LABEL[a.market] ?? a.market} <small class="no">{a.number ?? ''}</small></h2>
 					<div class="acct-sum">
-						<b>{won(a.total)}</b>
-						{#if a.pnl}<span class={tone(a.pnl)}>{sign(a.pnl)}원</span>{/if}
+						<b>{@render money(won(a.total))}</b>
+						{#if a.pnl}<span class={tone(a.pnl)}>{@render money(sign(a.pnl) + '원')}</span>{/if}
 					</div>
 				</div>
-				{#if a.cash}<p class="cash">예수금 {won(a.cash)}</p>{/if}
+				{#if a.cash}<p class="cash">예수금 {@render money(won(a.cash))}</p>{/if}
 
 				{#if a.holdings.length}
 					<div class="scroll"><table>
@@ -117,11 +124,11 @@
 								<tr>
 									<td class="name">{h.name}<small>{h.symbol}</small></td>
 									<td>{num(h.qty)}</td>
-									<td class={h.avg && h.price ? tone(h.price - h.avg) : ''}>{price(h.avg, a.market)}</td>
-									<td>{price(h.price, a.market)}</td>
-									<td class={tone(h.rate)}>{h.rate == null ? '-' : (h.rate > 0 ? '+' : '') + h.rate.toFixed(2) + '%'}</td>
-									<td>{num(h.eval)}</td>
-									<td class="w"><span style="width:{Math.min(100, (h.eval / (a.total || 1)) * 100)}%"></span>{pct(h.eval, a.total)}</td>
+									<td class={h.avg && h.price ? tone(h.price - h.avg) : ''}>{@render money(price(h.avg, a.market))}</td>
+									<td>{@render money(price(h.price, a.market))}</td>
+									<td class={tone(h.rate)}>{@render money(h.rate == null ? '-' : (h.rate > 0 ? '+' : '') + h.rate.toFixed(2) + '%')}</td>
+									<td>{@render money(num(h.eval))}</td>
+									<td class="w"><span style="width:{Math.min(100, (h.eval / (a.total || 1)) * 100)}%"></span>{@render money(pct(h.eval, a.total))}</td>
 								</tr>
 							{/each}
 						</tbody>
@@ -138,6 +145,23 @@
 	.invest { max-width: 900px; margin: 0 auto; padding: 0 16px 40px; }
 	.up { color: var(--danger); }   /* 국내 관행: 상승=빨강 */
 	.down { color: #4a6fa5; }
+
+	.invest .page-header { flex-direction: row; justify-content: space-between; align-items: center; }
+	.unlock { position: relative; display: flex; cursor: pointer; }
+	.unlock input { appearance: none; position: relative; width: 48px; height: 26px; margin: 0; border-radius: 13px; background: var(--line); cursor: pointer; transition: background 0.2s; }
+	.unlock input::before { content: ''; position: absolute; top: 2px; left: 2px; width: 22px; height: 22px; border-radius: 50%; background: var(--surface); transition: transform 0.2s; }
+	.unlock input:checked { background: var(--primary); }
+	.unlock input:checked::before { transform: translateX(22px); }
+	.unlock svg { position: absolute; top: 6px; left: 6px; width: 14px; height: 14px; color: var(--text-secondary); pointer-events: none; transition: transform 0.2s; }
+	.unlock input:checked + svg { transform: translateX(22px); }
+
+	/* 잠금: 값은 자리를 유지한 채 숨김. 감싸는 카드/셀에 hover하면 그 안의 값이 모두 보임 */
+	.m { position: relative; display: inline-block; }
+	.m bdi { white-space: nowrap; }
+	.locked :is(.kpi, .acard, td, .acct-head, .cash):not(:hover) .m bdi { visibility: hidden; }
+	.locked :is(.kpi, .acard, td, .acct-head, .cash):not(:hover) .m::after { content: '***'; position: absolute; left: 0; top: 0; }
+	.locked :is(td, .acct-sum, .acard em) .m::after { left: auto !important; right: 0; }
+	.locked td.w:not(:hover) span { display: none; } /* 비중 막대도 퍼센트 */
 
 	.kpis { display: grid; grid-template-columns: 2fr 1fr 1fr; gap: 12px; margin-bottom: 20px; }
 	.kpi { display: flex; flex-direction: column; gap: 4px; padding: 14px 16px; background: var(--primary-weak); border-radius: var(--radius-md); }

@@ -1,8 +1,10 @@
 <script>
-	import { Folder, BookOpen } from '@lucide/svelte';
+	import { Folder, BookOpen, Waypoints, LayoutGrid } from '@lucide/svelte';
 	import { onMount } from 'svelte';
 	import { getGraph, getNote, saveNote, createReview, linkBook } from '$lib/api/library.js';
 	import BookPicker from '$lib/components/books/BookPicker.svelte';
+	import BookCard from '$lib/components/books/BookCard.svelte';
+	import { groupByYear } from '$lib/components/books/shelf.js';
 	import { pullRepository } from '$lib/api/notebook.js';
 	import TuiEditor from '$lib/components/notebook/TuiEditor.svelte';
 	import '$lib/styles/module.css';
@@ -11,6 +13,7 @@
 	const DRAG_THRESHOLD = 5;
 	const ZOOM_MIN = 0.2;
 	const ZOOM_MAX = 3;
+	const VIEW_KEY = 'books-view';
 
 	// force layout 파라미터 (d3-force 기본값 계열). 화면이 너무 빽빽/헐겁다면 여기만 조정
 	const REPULSION = 900; // 노드끼리 밀어내는 힘 (1/d) — 제목+날짜 라벨이 겹치지 않을 만큼
@@ -35,6 +38,8 @@
 	let panX = $state(0);
 	let panY = $state(0);
 	let canvasWrapperEl = $state();
+	let view = $state(null); // 'graph' | 'grid', null = 저장된 값을 읽기 전 (SSR)
+	let shelf = $derived(groupByYear(nodes));
 
 	// 시뮬레이션/드래그/핀치/팬 상태 (반응성 불필요)
 	let sim = null; // { list, byPath, links, alpha }
@@ -50,7 +55,12 @@
 	let picker = $state(null); // null | { target: 노드 | null }
 
 	onMount(() => {
-		centerView();
+		centerView(); // 캔버스가 숨기 전에 재야 한다
+		try {
+			view = localStorage.getItem(VIEW_KEY) === 'grid' ? 'grid' : 'graph';
+		} catch {
+			view = 'graph'; // 저장소가 막힌 브라우저
+		}
 		(async () => {
 			try {
 				await pullRepository();
@@ -73,6 +83,15 @@
 		nodes = graph.nodes;
 		edges = graph.edges;
 		startSimulation();
+	}
+
+	function toggleView() {
+		view = view === 'grid' ? 'graph' : 'grid';
+		try {
+			localStorage.setItem(VIEW_KEY, view);
+		} catch {
+			// 기억만 못 할 뿐 전환은 된다
+		}
 	}
 
 	function nodeByPath(path) {
@@ -374,9 +393,23 @@
 			<h1>서재</h1>
 		</div>
 		<div class="toolbar-actions">
-			<button class="btn-secondary" onclick={centerView}>가운데로</button>
+			{#if view === 'graph'}
+				<button class="btn-secondary" onclick={centerView}>가운데로</button>
+			{/if}
 			<button class="btn-primary" onclick={() => (picker = { target: null })} disabled={loading}>
 				+ 새 독후감
+			</button>
+			<button
+				class="view-switch"
+				style:visibility={view ? null : 'hidden'}
+				role="switch"
+				aria-checked={view === 'grid'}
+				aria-label="그리드 보기"
+				onclick={toggleView}
+			>
+				<span class="view-thumb"></span>
+				<Waypoints size={15} strokeWidth={1.75} />
+				<LayoutGrid size={15} strokeWidth={1.75} />
 			</button>
 		</div>
 	</div>
@@ -388,6 +421,8 @@
 	<div
 		class="canvas-wrapper"
 		role="presentation"
+		hidden={view === 'grid'}
+		style:visibility={view ? null : 'hidden'}
 		bind:this={canvasWrapperEl}
 		onwheel={handleWheelZoom}
 		onpointerdown={handleWrapperPointerDown}
@@ -446,6 +481,22 @@
 			{/each}
 		</div>
 	</div>
+
+	{#if view === 'grid'}
+		{#if loading}
+			<div class="spinner"></div>
+		{/if}
+		{#each shelf as group (group.name)}
+			<section>
+				<h2 class="shelf-year">{group.name}</h2>
+				<div class="shelf-grid">
+					{#each group.books as book (book.path)}
+						<BookCard {book} onclick={() => openEditPanel(book)} />
+					{/each}
+				</div>
+			</section>
+		{/each}
+	{/if}
 </div>
 
 {#if panelNode}
@@ -500,6 +551,61 @@
 
 	.toolbar-actions {
 		display: flex;
+		align-items: center;
+	}
+
+	.view-switch {
+		position: relative;
+		display: grid;
+		grid-template-columns: 28px 28px;
+		place-items: center;
+		height: 32px;
+		padding: 2px;
+		border: 1px solid var(--border-color-dark);
+		border-radius: 16px;
+		background: var(--bg-white);
+		color: var(--text-tertiary);
+		cursor: pointer;
+	}
+
+	.view-thumb {
+		position: absolute;
+		top: 2px;
+		left: 2px;
+		width: 26px;
+		height: 26px;
+		margin-left: 1px;
+		border-radius: 50%;
+		background: var(--accent);
+		transition: transform 0.15s;
+	}
+
+	.view-switch[aria-checked='true'] .view-thumb {
+		transform: translateX(28px);
+	}
+
+	/* 아이콘은 thumb 위에 그리고, 켜진 쪽만 진하게 */
+	.view-switch :global(svg) {
+		position: relative;
+	}
+
+	.view-switch[aria-checked='false'] :global(svg:first-of-type),
+	.view-switch[aria-checked='true'] :global(svg:last-of-type) {
+		color: var(--text-primary);
+	}
+
+	.shelf-year {
+		margin: 0 0 12px;
+		font-size: 1.1rem;
+		color: var(--text-primary);
+	}
+
+	.shelf-grid {
+		display: grid;
+		grid-template-columns: repeat(auto-fill, minmax(110px, 1fr));
+		align-items: start;
+		gap: 20px 16px;
+		margin-bottom: 16px;
 	}
 
 	.node-cover {

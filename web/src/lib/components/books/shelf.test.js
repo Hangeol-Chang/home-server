@@ -29,3 +29,14 @@ assert.deepEqual(
 assert.deepEqual(shape([]), []);
 
 console.log('shelf ok');
+
+// 손으로 고친 0 없는 달도 순서가 맞아야 한다
+const unpadded = ['2026-9', '2026-12'].map((read_date) => ({
+	path: `1_독서기록/2026/${read_date}.md`,
+	type: 'file',
+	read_date
+}));
+assert.deepStrictEqual(
+	groupByYear(unpadded)[0].books.map((b) => b.read_date),
+	['2026-12', '2026-9']
+);

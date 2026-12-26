@@ -18,6 +18,8 @@ export function groupByYear(nodes) {
 		.sort(([a], [b]) => b.localeCompare(a))
 		.map(([year, books]) => ({
 			name: year || NO_FOLDER,
-			books: books.sort((a, b) => (b.read_date ?? '').localeCompare(a.read_date ?? ''))
+			books: books.sort((a, b) =>
+				(b.read_date ?? '').localeCompare(a.read_date ?? '', undefined, { numeric: true })
+			)
 		}));
 }

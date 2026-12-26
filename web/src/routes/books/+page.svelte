@@ -385,13 +385,13 @@
 </script>
 
 <svelte:head>
-	<title>서재 - Home Server</title>
+	<title>Library - Home Server</title>
 </svelte:head>
 
 <div class="books-page">
 	<div class="page-header">
 		<div>
-			<h1>서재</h1>
+			<h1>Library</h1>
 		</div>
 		<div class="toolbar-actions">
 			{#if view === 'graph'}

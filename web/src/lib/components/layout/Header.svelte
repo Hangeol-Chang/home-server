@@ -63,7 +63,7 @@
 							<a href="/asset-manager" class="menu-dropdown-item">자산관리</a>
 							<a href="/schedule-manager" class="menu-dropdown-item">일정관리</a>
 							<a href="/notebook" class="menu-dropdown-item">노트북</a>
-							<a href="/books" class="menu-dropdown-item">서재</a>
+							<a href="/books" class="menu-dropdown-item">Library</a>
 							<a href="/invest" class="menu-dropdown-item">투자</a>
 							<a href="/slides/" class="menu-dropdown-item" data-sveltekit-reload>슬라이드</a>
 							<a href="/chat" class="menu-dropdown-item">채팅</a>

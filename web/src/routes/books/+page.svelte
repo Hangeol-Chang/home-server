@@ -13,6 +13,7 @@
 	const DRAG_THRESHOLD = 5;
 	const ZOOM_MIN = 0.2;
 	const ZOOM_MAX = 3;
+	const GRID_CELL = 40; // 배경 점선 격자 한 칸 (zoom 1 기준 px)
 	const VIEW_KEY = 'books-view';
 
 	// force layout 파라미터 (d3-force 기본값 계열). 화면이 너무 빽빽/헐겁다면 여기만 조정
@@ -424,6 +425,8 @@
 		hidden={view === 'grid'}
 		style:visibility={view ? null : 'hidden'}
 		bind:this={canvasWrapperEl}
+		style:background-size="{GRID_CELL * zoom}px {GRID_CELL * zoom}px"
+		style:background-position="{panX - (GRID_CELL * zoom) / 2}px {panY - (GRID_CELL * zoom) / 2}px"
 		onwheel={handleWheelZoom}
 		onpointerdown={handleWrapperPointerDown}
 		ontouchstart={handleTouchStart}
@@ -634,6 +637,8 @@
 		min-height: 480px;
 		overflow: hidden;
 		background: var(--bg-white);
+		/* 선을 타일 가운데에 둬야 가장자리에서 잘리지 않는다. 선 굵기는 zoom과 무관하게 1px */
+		background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 40 40'%3E%3Cpath d='M0 20H40M20 0V40' stroke='%23d4d4d4' stroke-dasharray='4' vector-effect='non-scaling-stroke'/%3E%3C/svg%3E");
 		touch-action: none;
 		cursor: move;
 	}

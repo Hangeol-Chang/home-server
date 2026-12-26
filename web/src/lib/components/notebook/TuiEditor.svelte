@@ -27,6 +27,7 @@
 			height: height,
 			initialValue: value,
             usageStatistics: false,
+            frontMatter: true, // 없으면 닫는 --- 가 윗줄을 제목(setext heading)으로 만든다
             viewer: viewer,
 			events: {
 				change: () => {

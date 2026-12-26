@@ -16,8 +16,9 @@
 		<path d="M6.5 2.5H20v19H6.5A2.5 2.5 0 0 1 4 19V5a2.5 2.5 0 0 1 2.5-2.5z"></path>
 		<line x1="8" y1="7.5" x2="16" y2="7.5"></line>
 		<line x1="8" y1="12" x2="16" y2="12"></line>
-	{:else if name === 'projects'}
-		<path d="M3 7.5a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-9z"></path>
+	{:else if name === 'books'}
+		<path d="M12 6.5C10 5 7 4.5 3 5v14c4-.5 7 0 9 1.5 2-1.5 5-2 9-1.5V5c-4-.5-7 0-9 1.5z"></path>
+		<path d="M12 6.5v14"></path>
 	{:else if name === 'chat'}
 		<path d="M20.5 11.5a8 8 0 0 1-8 8 8 8 0 0 1-3.6-.85L4 20l1.35-4.9A8 8 0 1 1 20.5 11.5z"></path>
 	{:else if name === 'drive'}

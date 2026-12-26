@@ -11,7 +11,7 @@
 		{ name: 'Asset Manager', href: '/asset-manager', icon: 'asset' },
 		{ name: 'Schedule', href: '/schedule-manager', icon: 'schedule' },
 		{ name: 'Notebook', href: '/notebook', icon: 'notebook' },
-		{ name: 'Projects', href: '/projects', icon: 'projects' },
+		{ name: '서재', href: '/books', icon: 'books' },
 		{ name: 'Drive', href: '/drive', icon: 'drive' },
 		{ name: 'Invest', href: '/invest', icon: 'invest' },
 		{ name: 'Slides', href: '/slides/', icon: 'slides' }

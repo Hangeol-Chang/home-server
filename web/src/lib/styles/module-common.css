@@ -197,6 +197,9 @@
 .form-group input[type='email'],
 .form-group input[type='password'],
 .form-group input[type='date'],
+.form-group input[type='month'],
+.form-group input[type='search'],
+.form-group input[type='url'],
 .form-group textarea,
 .form-group select {
 	padding: 4px 6px;

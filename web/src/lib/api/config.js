@@ -20,7 +20,7 @@ export const ENDPOINTS = {
 	assetManager: '/asset-manager',
 	scheduleManager: '/schedule-manager',
 	notebook: '/notebook',
-	projects: '/projects',
+	library: '/library',
 	invest: '/invest',
 	chat: '/chat',
 	filebrowser: '/filebrowser',

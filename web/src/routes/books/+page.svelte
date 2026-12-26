@@ -1,54 +1,33 @@
 <script>
-	import { Folder, FileText } from '@lucide/svelte';
+	import { Folder, BookOpen } from '@lucide/svelte';
 	import { onMount } from 'svelte';
-	import {
-		getTopFolders,
-		getSubprojects,
-		getGraph,
-		getNodeContent,
-		saveNode,
-		saveFolderMeta,
-		createNode
-	} from '$lib/api/projects.js';
+	import { getGraph, getNote, saveNote, createReview, linkBook } from '$lib/api/library.js';
+	import BookPicker from '$lib/components/books/BookPicker.svelte';
 	import { pullRepository } from '$lib/api/notebook.js';
 	import TuiEditor from '$lib/components/notebook/TuiEditor.svelte';
-	import ProjectVisibilityManager from '$lib/components/projects/ProjectVisibilityManager.svelte';
 	import '$lib/styles/module.css';
 	import '$lib/styles/module-common.css';
 
-	const STATUS_OPTIONS = [
-		{ value: 'planned', label: '예정', color: '#9CA3AF' },
-		{ value: 'in_progress', label: '진행중', color: '#3B82F6' },
-		{ value: 'paused', label: '보류', color: '#F59E0B' },
-		{ value: 'done', label: '완료', color: '#10B981' }
-	];
 	const DRAG_THRESHOLD = 5;
 	const ZOOM_MIN = 0.2;
 	const ZOOM_MAX = 3;
-	const LONG_PRESS_MS = 550;
 
 	// force layout 파라미터 (d3-force 기본값 계열). 화면이 너무 빽빽/헐겁다면 여기만 조정
-	const REPULSION = 400; // 노드끼리 밀어내는 힘 (1/d)
-	const LINK_DISTANCE = { tree: 70, link: 110 };
+	const REPULSION = 900; // 노드끼리 밀어내는 힘 (1/d) — 제목+날짜 라벨이 겹치지 않을 만큼
+	const LINK_DISTANCE = 90;
 	const LINK_STRENGTH = 0.3;
 	const GRAVITY = 0.06; // 원점으로 당기는 힘 — 떨어진 덩어리가 멀리 날아가지 않게
 	const VELOCITY_DECAY = 0.6;
 	const ALPHA_DECAY = 0.977;
 	const ALPHA_MIN = 0.002;
 
-	function statusInfo(value) {
-		return STATUS_OPTIONS.find((s) => s.value === value) || STATUS_OPTIONS[0];
-	}
-
 	function nodeRadius(node) {
+		if (node.cover) return 33;
 		return node.type === 'folder' ? 17 : 11;
 	}
 
 	let loading = $state(true);
 	let error = $state('');
-	let folders = $state([]); // 0_ 최상위 폴더 (탭)
-	let currentFolder = $state('');
-	let subprojects = $state([]); // 현재 폴더 바로 아래 프로젝트 목록 (숨김 포함) - 표시관리용
 	let nodes = $state([]);
 	let edges = $state([]);
 	let pos = $state.raw({}); // path -> {x, y} 노드 중심 (시뮬레이션이 매 프레임 새 객체로 교체)
@@ -63,20 +42,15 @@
 	let dragState = null;
 	let pinchState = null;
 	let panState = null;
-	let longPressTimer = null;
 
-	// 노드 하나: PC는 hover, 모바일은 첫 탭에서 이 경로의 메타데이터 툴팁을 보여준다
-	let metaNode = $state(null);
-
-	// 폴더 노드 우클릭(PC) / 꾹 누르기(모바일)로 뜨는 생성 메뉴
-	let contextMenu = $state(null); // { node, x, y }
-
-	// 사이드패널은 항상 편집 모드로 연다 (PC 클릭 / 모바일 두번째 탭)
 	let panelNode = $state(null);
-	let panelBody = $state('');
+	let panelBody = $state(null); // null = 불러오는 중 (로드 전에 저장해 파일을 비우지 않도록)
 	let panelSaving = $state(false);
+	let panelOriginal = ''; // 불러온 원문 — 바뀌었을 때만 저장
+	let picker = $state(null); // null | { target: 노드 | null }
 
 	onMount(() => {
+		centerView();
 		(async () => {
 			try {
 				await pullRepository();
@@ -84,10 +58,7 @@
 				console.warn('git pull 실패, 로컬 상태로 계속 진행:', e);
 			}
 			try {
-				folders = await getTopFolders();
-				if (folders.length > 0) {
-					await selectFolder(folders[0]);
-				}
+				await reloadGraph();
 			} catch (e) {
 				error = e.message;
 			} finally {
@@ -97,44 +68,11 @@
 		return () => cancelAnimationFrame(simFrame);
 	});
 
-	async function refreshSubprojects() {
-		try {
-			subprojects = await getSubprojects(currentFolder);
-		} catch (e) {
-			error = e.message;
-		}
-	}
-
-	async function handleToggleProjectHide(path, hide) {
-		try {
-			await saveFolderMeta({ path, hide });
-			await Promise.all([refreshSubprojects(), reloadGraph()]);
-		} catch (e) {
-			error = e.message;
-		}
-	}
-
 	async function reloadGraph() {
-		const graph = await getGraph(currentFolder);
+		const graph = await getGraph();
 		nodes = graph.nodes;
 		edges = graph.edges;
 		startSimulation();
-	}
-
-	async function selectFolder(folder) {
-		currentFolder = folder;
-		closePanel();
-		sim = null; // 다른 폴더는 처음부터 다시 배치
-		centerView();
-		loading = true;
-		error = '';
-		try {
-			await Promise.all([reloadGraph(), refreshSubprojects()]);
-		} catch (e) {
-			error = e.message;
-		} finally {
-			loading = false;
-		}
 	}
 
 	function nodeByPath(path) {
@@ -159,7 +97,7 @@
 			.map((e) => ({
 				s: byPath.get(e.source),
 				t: byPath.get(e.target),
-				dist: LINK_DISTANCE[e.type]
+				dist: LINK_DISTANCE
 			}))
 			.filter((l) => l.s && l.t);
 
@@ -269,34 +207,13 @@
 		if (e.button !== 0) return;
 		e.preventDefault();
 		e.stopPropagation(); // 배경 팬이 같이 시작되지 않게
-		dragState = {
-			path: node.path,
-			pointerType: e.pointerType,
-			startX: e.clientX,
-			startY: e.clientY,
-			clientX: e.clientX,
-			clientY: e.clientY,
-			moved: false,
-			longPress: false
-		};
+		dragState = { path: node.path, startX: e.clientX, startY: e.clientY, moved: false };
 		window.addEventListener('pointermove', handlePointerMove);
 		window.addEventListener('pointerup', handlePointerUp);
-
-		if (e.pointerType === 'touch') {
-			const ds = dragState;
-			longPressTimer = setTimeout(() => {
-				if (dragState === ds && !ds.moved) {
-					ds.longPress = true;
-					openContextMenu(node, ds.clientX, ds.clientY);
-				}
-			}, LONG_PRESS_MS);
-		}
 	}
 
 	function handlePointerMove(e) {
-		if (!dragState || dragState.longPress) return;
-		dragState.clientX = e.clientX;
-		dragState.clientY = e.clientY;
+		if (!dragState) return;
 		if (
 			!dragState.moved &&
 			Math.hypot(e.clientX - dragState.startX, e.clientY - dragState.startY) <= DRAG_THRESHOLD
@@ -316,76 +233,11 @@
 	function handlePointerUp() {
 		window.removeEventListener('pointermove', handlePointerMove);
 		window.removeEventListener('pointerup', handlePointerUp);
-		clearTimeout(longPressTimer);
-		const { moved, path, pointerType, longPress } = dragState ?? {};
+		const { moved, path } = dragState ?? {};
 		dragState = null;
 		const s = path && sim?.byPath.get(path);
 		if (s) s.fx = s.fy = null;
-		if (longPress || moved) return; // 메뉴가 이미 떴거나 드래그였으면 탭/클릭 처리 안함
-		const node = path && nodeByPath(path);
-		if (!node) return;
-		if (pointerType === 'touch') {
-			handleNodeTap(node);
-		} else {
-			openEditPanel(node);
-		}
-	}
-
-	// PC: 노드 우클릭 → 생성 메뉴 (파일 노드는 같은 부모폴더에 생성 + 클릭한 파일 본문에 [[링크]] 추가)
-	function handleContextMenu(e, node) {
-		e.preventDefault();
-		e.stopPropagation(); // 캔버스 배경 우클릭 메뉴와 겹쳐 뜨지 않게
-		openContextMenu(node, e.clientX, e.clientY);
-	}
-
-	// PC: 빈 캔버스 우클릭 → 새 프로젝트 폴더 생성 메뉴 (currentFolder 바로 아래)
-	function handleCanvasContextMenu(e) {
-		e.preventDefault();
-		openContextMenu(null, e.clientX, e.clientY);
-	}
-
-	function parentPathOf(node) {
-		if (!node) return currentFolder;
-		if (node.type === 'folder') return node.path;
-		const idx = node.path.lastIndexOf('/');
-		return idx >= 0 ? node.path.slice(0, idx) : '';
-	}
-
-	function openContextMenu(node, x, y) {
-		metaNode = null;
-		contextMenu = { node, x, y };
-	}
-
-	function closeContextMenu() {
-		contextMenu = null;
-	}
-
-	async function handleCreateNode(type) {
-		const node = contextMenu?.node ?? null;
-		closeContextMenu();
-		const name = prompt(`생성할 ${type === 'folder' ? '폴더' : '파일'} 이름`);
-		if (!name || !name.trim()) return;
-		try {
-			await createNode({
-				parent_path: parentPathOf(node),
-				name: name.trim(),
-				type,
-				link_from: node?.type === 'file' ? node.path : undefined
-			});
-			await reloadGraph();
-		} catch (e) {
-			error = e.message;
-		}
-	}
-
-	// 모바일: 첫 탭엔 메타데이터 툴팁만 띄우고, 그 노드를 다시 탭하면 편집창을 연다
-	function handleNodeTap(node) {
-		if (metaNode === node.path) {
-			metaNode = null;
-			openEditPanel(node);
-		} else {
-			metaNode = node.path;
-		}
+		if (!moved && path) openEditPanel(nodeByPath(path));
 	}
 
 	// ===== 캔버스 팬/줌 =====
@@ -452,38 +304,56 @@
 		window.removeEventListener('pointerup', handleWrapperPointerUp);
 	}
 
-	// 폴더 노드는 그 폴더의 README.md를 곧 자기 자신처럼 편집한다 (폴더 == README.md 파일노드)
-	function panelNotePath(node) {
-		return node.type === 'folder' ? `${node.path}/README.md` : node.path;
-	}
-
 	async function openEditPanel(node) {
-		if (!node) return;
+		if (node?.type !== 'file') return;
 		panelNode = node;
-		panelBody = '';
-		metaNode = null;
+		panelBody = null;
 		try {
-			const content = await getNodeContent(panelNotePath(node));
-			// frontmatter가 아직 없는 파일(= status 등을 한번도 저장한 적 없는 파일)은 기본 블록을 붙여서 보여준다
-			panelBody = content.content.startsWith('---')
-				? content.content
-				: `---\nstatus: ${node.status}\n---\n\n${content.content}`;
+			const { content } = await getNote(node.path);
+			if (panelNode?.path === node.path) panelBody = panelOriginal = content;
 		} catch (e) {
 			error = e.message;
+			closePanel();
 		}
 	}
 
 	function closePanel() {
 		panelNode = null;
-		metaNode = null;
+	}
+
+	async function handlePick(book, { folder, read_date }) {
+		const target = picker.target;
+		if (!target) {
+			const { path } = await createReview({ ...book, folder, read_date });
+			picker = null;
+			await reloadGraph();
+			await openEditPanel(nodeByPath(path));
+			return;
+		}
+		// 편집 중인 내용을 먼저 저장해야 책 정보와 서로 덮어쓰지 않는다
+		if (panelBody !== panelOriginal) {
+			await saveNote({ path: target.path, content: panelBody });
+			panelOriginal = panelBody;
+		}
+		await linkBook({ ...book, path: target.path });
+		picker = null;
+		await reloadGraph();
+		await openEditPanel(nodeByPath(target.path));
+	}
+
+	// 에디터 바깥 클릭: 바뀐 내용이 있으면 저장하고 닫는다 (저장 실패 시에는 열린 채로 남는다)
+	function handleBackdropClick() {
+		if (panelSaving) return;
+		if (panelBody === null || panelBody === panelOriginal) closePanel();
+		else savePanel();
 	}
 
 	async function savePanel() {
-		if (!panelNode) return;
+		if (!panelNode || panelBody === null) return;
 		panelSaving = true;
+		error = '';
 		try {
-			await saveNode({ path: panelNotePath(panelNode), content: panelBody });
-			// 상태/기간뿐 아니라 본문 [[링크]]도 바뀌었을 수 있으니 그래프 전체를 다시 받는다 (위치는 유지)
+			await saveNote({ path: panelNode.path, content: panelBody });
 			await reloadGraph();
 			closePanel();
 		} catch (e) {
@@ -494,14 +364,20 @@
 	}
 </script>
 
-<div class="projects-page">
+<svelte:head>
+	<title>서재 - Home Server</title>
+</svelte:head>
+
+<div class="books-page">
 	<div class="page-header">
 		<div>
-			<h1>Projects</h1>
+			<h1>서재</h1>
 		</div>
 		<div class="toolbar-actions">
-			<ProjectVisibilityManager projects={subprojects} onToggle={handleToggleProjectHide} />
 			<button class="btn-secondary" onclick={centerView}>가운데로</button>
+			<button class="btn-primary" onclick={() => (picker = { target: null })} disabled={loading}>
+				+ 새 독후감
+			</button>
 		</div>
 	</div>
 
@@ -509,25 +385,12 @@
 		<div class="error-message">{error}</div>
 	{/if}
 
-	<div class="tab-buttons">
-		{#each folders as folder (folder)}
-			<button
-				class="tab-btn"
-				class:active={folder === currentFolder}
-				onclick={() => selectFolder(folder)}
-			>
-				{folder}
-			</button>
-		{/each}
-	</div>
-
 	<div
 		class="canvas-wrapper"
 		role="presentation"
 		bind:this={canvasWrapperEl}
 		onwheel={handleWheelZoom}
 		onpointerdown={handleWrapperPointerDown}
-		oncontextmenu={handleCanvasContextMenu}
 		ontouchstart={handleTouchStart}
 		ontouchmove={handleTouchMove}
 		ontouchend={handleTouchEnd}
@@ -537,7 +400,7 @@
 		{/if}
 		<div class="canvas-content" style="transform: translate({panX}px, {panY}px) scale({zoom});">
 			<svg class="edges-layer">
-				{#each edges as edge (edge.type + '|' + edge.source + '|' + edge.target)}
+				{#each edges as edge (edge.target)}
 					{@const a = pos[edge.source]}
 					{@const b = pos[edge.target]}
 					{#if a && b}
@@ -546,7 +409,7 @@
 							y1={a.y}
 							x2={b.x}
 							y2={b.y}
-							stroke={edge.type === 'link' ? 'var(--accent)' : 'var(--border-color-dark)'}
+							stroke="var(--border-color-dark)"
 							stroke-width="1.5"
 						/>
 					{/if}
@@ -557,30 +420,27 @@
 				{@const p = pos[node.path]}
 				{#if p}
 					<div
-						class="project-node"
+						class="book-node"
 						class:folder-node={node.type === 'folder'}
 						class:selected={panelNode?.path === node.path}
-						class:meta-active={metaNode === node.path}
 						style="left: {p.x}px; top: {p.y - nodeRadius(node)}px;"
 						onpointerdown={(e) => handlePointerDown(e, node)}
-						oncontextmenu={(e) => handleContextMenu(e, node)}
 						onkeydown={(e) => (e.key === 'Enter' || e.key === ' ') && openEditPanel(node)}
 						role="button"
 						tabindex="0"
 					>
-						<div class="node-circle" style="background: {statusInfo(node.status).color};">
-							{#if node.type === 'folder'}<Folder size={16} strokeWidth={1.75} />{:else}<FileText size={16} strokeWidth={1.75} />{/if}
-						</div>
-						<span class="node-name">{node.name}</span>
-						<div class="node-meta-tooltip">
-							<span
-								class="badge"
-								style="background: {statusInfo(node.status).color}; color: white;"
-							>
-								{statusInfo(node.status).label}
-							</span>
-							<span class="node-meta-dates">{node.start_date || '-'} ~ {node.end_date || '-'}</span>
-						</div>
+						{#if node.cover}
+							<img class="node-cover" src={node.cover} alt="" draggable="false" />
+						{:else}
+							<div class="node-circle">
+								{#if node.type === 'folder'}<Folder size={16} strokeWidth={1.75} />{:else}<BookOpen
+										size={13}
+										strokeWidth={1.75}
+									/>{/if}
+							</div>
+						{/if}
+						<span class="node-name" title={node.name}>{node.name}</span>
+						{#if node.read_date}<span class="node-date">{node.read_date}</span>{/if}
 					</div>
 				{/if}
 			{/each}
@@ -588,58 +448,77 @@
 	</div>
 </div>
 
-{#if contextMenu}
-	<div
-		class="context-menu-overlay"
-		role="presentation"
-		onclick={closeContextMenu}
-		oncontextmenu={(e) => {
-			e.preventDefault();
-			closeContextMenu();
-		}}
-	></div>
-	<div class="context-menu" style="left: {contextMenu.x}px; top: {contextMenu.y}px;">
-		{#if contextMenu.node}
-			<button onclick={() => handleCreateNode('file')}>파일 생성</button>
-		{/if}
-		<button onclick={() => handleCreateNode('folder')}>폴더 생성</button>
-	</div>
-{/if}
-
 {#if panelNode}
+	<div class="panel-backdrop" role="presentation" onclick={handleBackdropClick}></div>
 	<div class="side-panel">
 		<div class="side-panel-header">
-			<h2>
-				<span class="node-icon">{#if panelNode.type === 'folder'}<Folder size={16} strokeWidth={1.75} />{:else}<FileText size={16} strokeWidth={1.75} />{/if}</span>
-				{panelNode.name}
-			</h2>
-			<button class="btn-secondary" onclick={savePanel} disabled={panelSaving}>닫기</button>
+			<h2>{panelNode.name}</h2>
+			<button class="btn-secondary" onclick={closePanel} disabled={panelSaving}>닫기</button>
 		</div>
 
+		{#if error}
+			<div class="error-message">{error}</div>
+		{/if}
+
 		<div class="side-panel-editor">
-			{#key panelNode.path}
-				<TuiEditor bind:value={panelBody} height="100%" previewStyle="tab" />
-			{/key}
+			{#if panelBody !== null}
+				{#key panelNode.path}
+					<TuiEditor bind:value={panelBody} height="100%" previewStyle="tab" />
+				{/key}
+			{/if}
 		</div>
 
 		<div class="side-panel-footer">
-			<button class="btn-primary" onclick={savePanel} disabled={panelSaving}>
+			<button
+				class="btn-cancel"
+				onclick={() => (picker = { target: panelNode })}
+				disabled={panelSaving || panelBody === null}
+			>
+				책 지정
+			</button>
+			<button class="btn-submit" onclick={savePanel} disabled={panelSaving || panelBody === null}>
 				{panelSaving ? '저장 중...' : '저장'}
 			</button>
 		</div>
 	</div>
 {/if}
 
+{#if picker}
+	<BookPicker
+		target={picker.target}
+		folders={nodes.filter((n) => n.type === 'folder')}
+		onPick={handlePick}
+		onClose={() => (picker = null)}
+	/>
+{/if}
+
 <style>
-	.projects-page {
-		display: flex;
-		flex-direction: column;
-		gap: 12px;
+	.toolbar-actions,
+	.side-panel-footer {
+		gap: 8px;
 	}
 
 	.toolbar-actions {
 		display: flex;
-		gap: 8px;
+	}
+
+	.node-cover {
+		width: 46px;
+		height: 66px;
+		object-fit: cover;
+		border-radius: 3px;
+		box-shadow: var(--shadow-md);
+	}
+
+	.book-node.selected .node-cover {
+		outline: 2px solid var(--accent);
+		outline-offset: 2px;
+	}
+
+	.books-page {
+		display: flex;
+		flex-direction: column;
+		gap: 12px;
 	}
 
 	.canvas-wrapper {
@@ -679,7 +558,7 @@
 		pointer-events: none;
 	}
 
-	.project-node {
+	.book-node {
 		position: absolute;
 		width: max-content;
 		max-width: 160px;
@@ -693,7 +572,7 @@
 		touch-action: none;
 	}
 
-	.project-node:active {
+	.book-node:active {
 		cursor: grabbing;
 	}
 
@@ -706,13 +585,15 @@
 		align-items: center;
 		justify-content: center;
 		font-size: 11px;
+		background: var(--bg-secondary);
+		color: var(--text-primary);
 		box-shadow: var(--shadow-sm);
 		transition:
 			box-shadow 0.15s,
 			transform 0.1s;
 	}
 
-	.project-node.folder-node .node-circle {
+	.book-node.folder-node .node-circle {
 		width: 34px;
 		height: 34px;
 		font-size: 15px;
@@ -720,12 +601,16 @@
 		outline: 2px solid var(--border-color-dark);
 	}
 
-	.project-node:hover .node-circle {
+	.book-node:not(.folder-node) .node-circle {
+		border: 1px solid var(--border-color-dark);
+	}
+
+	.book-node:hover .node-circle {
 		transform: translateY(-2px);
 		box-shadow: var(--shadow-md);
 	}
 
-	.project-node.selected .node-circle {
+	.book-node.selected .node-circle {
 		outline: 2px solid var(--accent);
 		outline-offset: 2px;
 	}
@@ -739,65 +624,17 @@
 		color: var(--text-primary);
 	}
 
-	.node-meta-tooltip {
-		display: none;
-		align-items: center;
-		gap: 6px;
-		font-size: 0.65rem;
-		white-space: nowrap;
-	}
-
-	.node-meta-tooltip .badge {
-		padding: 1px 6px;
-		border-radius: var(--radius-md);
+	.node-date {
 		font-size: 0.6rem;
-	}
-
-	.node-meta-dates {
 		color: var(--text-tertiary);
 	}
 
-	.project-node:hover .node-meta-tooltip,
-	.project-node.meta-active .node-meta-tooltip {
-		display: flex;
-	}
-
-	.node-icon {
-		margin-right: 4px;
-	}
-
-	.context-menu-overlay {
+	.panel-backdrop {
 		position: fixed;
 		inset: 0;
-		z-index: 1100;
-	}
-
-	.context-menu {
-		position: fixed;
-		z-index: 1101;
-		display: flex;
-		flex-direction: column;
-		min-width: 140px;
-		background: var(--bg-primary);
-		border: 1px solid var(--border-color);
-		border-radius: var(--radius-md);
-		box-shadow: var(--shadow-lg);
-		padding: 4px;
-	}
-
-	.context-menu button {
-		background: none;
-		border: none;
-		text-align: left;
-		padding: 8px 10px;
-		border-radius: var(--radius-md);
-		font-size: 0.9rem;
-		color: var(--text-primary);
-		cursor: pointer;
-	}
-
-	.context-menu button:hover {
-		background: var(--bg-secondary);
+		z-index: 1001; /* 헤더(1000)까지 덮는다 */
+		background: rgba(0, 0, 0, 0.3);
+		backdrop-filter: blur(4px);
 	}
 
 	.side-panel {
@@ -808,7 +645,7 @@
 		width: min(600px, 90vw);
 		background: var(--bg-primary);
 		box-shadow: var(--shadow-lg);
-		z-index: 1000;
+		z-index: 1002;
 		display: flex;
 		flex-direction: column;
 		padding: 10px 12px;

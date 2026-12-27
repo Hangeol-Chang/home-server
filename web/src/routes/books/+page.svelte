@@ -13,7 +13,7 @@
 	const DRAG_THRESHOLD = 5;
 	const ZOOM_MIN = 0.2;
 	const ZOOM_MAX = 3;
-	const GRID_CELL = 40; // 배경 점선 격자 한 칸 (zoom 1 기준 px)
+	const GRID_CELL = 80; // 배경 점선 격자 한 칸 (zoom 1 기준 px)
 	const VIEW_KEY = 'books-view';
 
 	// force layout 파라미터 (d3-force 기본값 계열). 화면이 너무 빽빽/헐겁다면 여기만 조정
@@ -394,12 +394,6 @@
 			<h1>Library</h1>
 		</div>
 		<div class="toolbar-actions">
-			{#if view === 'graph'}
-				<button class="btn-secondary" onclick={centerView}>가운데로</button>
-			{/if}
-			<button class="btn-primary" onclick={() => (picker = { target: null })} disabled={loading}>
-				+ 새 독후감
-			</button>
 			<button
 				class="view-switch"
 				style:visibility={view ? null : 'hidden'}
@@ -411,6 +405,17 @@
 				<span class="view-thumb"></span>
 				<Waypoints size={15} strokeWidth={1.75} />
 				<LayoutGrid size={15} strokeWidth={1.75} />
+			</button>
+			<!-- 자리를 남겨야 뷰를 바꿀 때 스위치가 밀리지 않는다 -->
+			<button
+				class="btn-secondary"
+				style:visibility={view === 'graph' ? null : 'hidden'}
+				onclick={centerView}
+			>
+				가운데로
+			</button>
+			<button class="btn-primary" onclick={() => (picker = { target: null })} disabled={loading}>
+				+ 새 독후감
 			</button>
 		</div>
 	</div>
@@ -638,7 +643,7 @@
 		overflow: hidden;
 		background: var(--bg-white);
 		/* 선을 타일 가운데에 둬야 가장자리에서 잘리지 않는다. 선 굵기는 zoom과 무관하게 1px */
-		background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 40 40'%3E%3Cpath d='M0 20H40M20 0V40' stroke='%23d4d4d4' stroke-dasharray='4' vector-effect='non-scaling-stroke'/%3E%3C/svg%3E");
+		background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 40 40'%3E%3Cpath d='M0 20H40M20 0V40' stroke='%23e8e8e8' stroke-dasharray='4' vector-effect='non-scaling-stroke'/%3E%3C/svg%3E");
 		touch-action: none;
 		cursor: move;
 	}

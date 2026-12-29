@@ -368,14 +368,24 @@
 		else savePanel();
 	}
 
-	async function savePanel() {
+	// capture 단계에서 가로채야 에디터의 Ctrl+S(취소선)보다 먼저 처리된다
+	function handleSaveShortcut(e) {
+		if (!panelNode || !(e.ctrlKey || e.metaKey) || e.code !== 'KeyS') return;
+		e.preventDefault();
+		e.stopPropagation();
+		if (!panelSaving) savePanel({ keepOpen: true });
+	}
+
+	async function savePanel({ keepOpen = false } = {}) {
 		if (!panelNode || panelBody === null) return;
 		panelSaving = true;
 		error = '';
 		try {
-			await saveNote({ path: panelNode.path, content: panelBody });
+			const content = panelBody;
+			await saveNote({ path: panelNode.path, content });
+			panelOriginal = content;
 			await reloadGraph();
-			closePanel();
+			if (!keepOpen) closePanel();
 		} catch (e) {
 			error = e.message;
 		} finally {
@@ -383,6 +393,8 @@
 		}
 	}
 </script>
+
+<svelte:window onkeydowncapture={handleSaveShortcut} />
 
 <svelte:head>
 	<title>Library - Home Server</title>
@@ -535,7 +547,7 @@
 			>
 				책 지정
 			</button>
-			<button class="btn-submit" onclick={savePanel} disabled={panelSaving || panelBody === null}>
+			<button class="btn-submit" onclick={() => savePanel()} disabled={panelSaving || panelBody === null}>
 				{panelSaving ? '저장 중...' : '저장'}
 			</button>
 		</div>

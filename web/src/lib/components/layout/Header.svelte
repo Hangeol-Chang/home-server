@@ -1,6 +1,9 @@
 <script>
 	import { signOut } from '@auth/sveltekit/client';
 	import { device } from '$lib/stores/device';
+	import { fade, fly } from 'svelte/transition';
+	import ModuleIcon from '$lib/components/ui/ModuleIcon.svelte';
+	import { modules, hiddenModules } from '$lib/modules';
 
 	let { session } = $props();
 	let isProfileDropdownOpen = $state(false);
@@ -33,7 +36,10 @@
 	}
 </script>
 
-<svelte:window onclick={handleClickOutside} />
+<svelte:window
+	onclick={handleClickOutside}
+	onkeydown={(e) => e.key === 'Escape' && closeAllDropdowns()}
+/>
 
 {#if session?.user}
 	<header class="app-header" class:mobile={$device.isMobile} class:tablet={$device.isTablet}>
@@ -59,16 +65,20 @@
 					</button>
 
 					{#if isMenuDropdownOpen}
-						<div class="menu-dropdown">
-							<a href="/asset-manager" class="menu-dropdown-item">자산관리</a>
-							<a href="/schedule-manager" class="menu-dropdown-item">일정관리</a>
-							<a href="/notebook" class="menu-dropdown-item">노트북</a>
-							<a href="/books" class="menu-dropdown-item">Library</a>
-							<a href="/invest" class="menu-dropdown-item">투자</a>
-							<a href="/slides/" class="menu-dropdown-item" data-sveltekit-reload>슬라이드</a>
-							<a href="/chat" class="menu-dropdown-item">채팅</a>
-							<a href="/test" class="menu-dropdown-item">시스템 테스트</a>
-						</div>
+						<div
+							class="sidebar-backdrop"
+							role="presentation"
+							onclick={closeAllDropdowns}
+							transition:fade={{ duration: 200 }}
+						></div>
+						<nav class="sidebar" aria-label="모듈" transition:fly={{ x: 260, duration: 200, opacity: 1 }}>
+							{#each [...modules, ...hiddenModules] as mod}
+								<a href={mod.href} class="sidebar-item" onclick={closeAllDropdowns} data-sveltekit-reload>
+									<ModuleIcon name={mod.icon} size={22} />
+									<span>{mod.name}</span>
+								</a>
+							{/each}
+						</nav>
 					{/if}
 				</div>
 
@@ -168,38 +178,38 @@
 		border-radius: var(--radius-md);
 	}
 
-	.menu-dropdown {
-		position: absolute;
-		right: 0;
-		min-width: 200px;
-		background: var(--bg-primary);
-		border: 1px solid var(--border-color);
-		border-radius: var(--radius-md);
-		box-shadow: var(--shadow-lg);
-		overflow: hidden;
+	.sidebar-backdrop {
+		position: fixed;
+		inset: 0;
 		z-index: 1000;
-		animation: slideDown 0.2s ease-out;
+		background: rgba(0, 0, 0, 0.4);
 	}
 
-	.menu-dropdown-item {
+	.sidebar {
+		position: fixed;
+		top: 0;
+		right: 0;
+		bottom: 0;
+		width: min(260px, 80vw);
+		padding: 12px 0;
+		overflow-y: auto;
+		background: var(--bg-primary);
+		box-shadow: var(--shadow-lg);
+		z-index: 1001;
+	}
+
+	.sidebar-item {
 		display: flex;
 		align-items: center;
 		gap: 12px;
-		width: 100%;
-		padding: 12px 16px;
+		padding: 12px 20px;
 		text-decoration: none;
 		color: var(--text-primary);
-		font-size: 1rem;
-		font-weight: 300;
 		transition: background 0.2s;
-		border: none;
-		background: none;
-		cursor: pointer;
 	}
 
-	.menu-dropdown-item:hover {
+	.sidebar-item:hover {
 		background: var(--bg-primary-dark);
-		color: white;
 	}
 
 	/* Profile Menu */
@@ -332,15 +342,6 @@
 				gap: 12px;
 			}
 
-			.menu-dropdown {
-				min-width: 180px;
-			}
-
-			.menu-dropdown-item {
-				padding: 10px 12px;
-				font-size: 0.9rem;
-			}
-
 			.user-avatar,
 			.user-avatar-placeholder {
 				width: 36px;
@@ -371,15 +372,6 @@
 
 			.header-right {
 				gap: 8px;
-			}
-
-			.menu-dropdown {
-				min-width: 160px;
-			}
-
-			.menu-dropdown-item {
-				padding: 8px 10px;
-				font-size: 0.85rem;
 			}
 
 			.user-avatar,

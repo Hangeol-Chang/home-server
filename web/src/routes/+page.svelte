@@ -6,20 +6,8 @@
 	import '$lib/styles/module-common.css';
 	import ModuleIcon from '$lib/components/ui/ModuleIcon.svelte';
 	import QuoteOfTheDay from '$lib/components/ui/QuoteOfTheDay.svelte';
+	import { modules, hiddenModules } from '$lib/modules';
 
-	const modules = [
-		{ name: 'Asset Manager', href: '/asset-manager', icon: 'asset' },
-		{ name: 'Schedule', href: '/schedule-manager', icon: 'schedule' },
-		{ name: 'Notebook', href: '/notebook', icon: 'notebook' },
-		{ name: 'Library', href: '/books', icon: 'books' },
-		{ name: 'Drive', href: '/drive', icon: 'drive' },
-		{ name: 'Invest', href: '/invest', icon: 'invest' },
-		{ name: 'Slides', href: '/slides/', icon: 'slides' }
-	];
-	const hiddenModules = [
-		{ name: 'Chat', href: '/chat', icon: 'chat' },
-		{ name: 'System Test', href: '/test', icon: 'test' }
-	];
 	let expanded = $state(false);
 </script>
 
@@ -72,8 +60,7 @@
 
 	.module-nav {
 		display: grid;
-		grid-template-columns: repeat(auto-fill, minmax(120px, 140px));
-		justify-content: start;
+		grid-template-columns: repeat(7, minmax(0, 1fr));
 		gap: 12px;
 	}
 
@@ -151,6 +138,7 @@
 			padding: 8px;
 
 			.module-nav {
+				grid-template-columns: repeat(4, minmax(0, 1fr));
 				gap: 8px;
 			}
 
@@ -172,6 +160,7 @@
 			padding: 4px;
 
 			.module-nav {
+				grid-template-columns: repeat(3, minmax(0, 1fr));
 				gap: 6px;
 			}
 
@@ -182,6 +171,13 @@
 			.module-icon {
 				font-size: 22px;
 			}
+		}
+	}
+
+	/* device.isMobile은 320px 이하라 일반 폰 폭은 여기서 잡는다 */
+	@media (max-width: 480px) {
+		.home-page .module-nav {
+			grid-template-columns: repeat(3, minmax(0, 1fr));
 		}
 	}
 </style>

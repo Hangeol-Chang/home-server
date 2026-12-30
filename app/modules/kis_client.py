@@ -2,6 +2,8 @@
 키는 app/env/.env (KIS_APP_KEY, KIS_APP_SECRET, KIS_CANO / KIS2_* = ISA·IRP). 키/토큰은 로그·응답에 쓰지 않는다."""
 import json
 import os
+import tempfile
+import threading
 import time
 from datetime import datetime
 from pathlib import Path
@@ -25,12 +27,30 @@ router = APIRouter(prefix="/asset-manager/stocks", tags=["Stocks"])
 
 # ── 토큰 (24h 캐시, 발급은 분당 1회 제한) ───────────────────────────────
 
-def _token(app: str = "KIS") -> str:
-    """app: 'KIS'(위탁/CMA/연금) | 'KIS2'(ISA/IRP, 별도 앱키). 토큰 파일 앱별 분리."""
+_token_lock = threading.Lock()  # 동시 실행 작업(ISA·IRP 등)의 중복 발급 방지
+
+
+def _token(app: str = "KIS", force: bool = False) -> str:
+    """app: 'KIS'(위탁/CMA/연금) | 'KIS2'(ISA/IRP, 별도 앱키). 토큰 파일 앱별 분리.
+    force=True면 캐시를 무시하고 새로 발급."""
+    with _token_lock:
+        return _cached_or_new_token(app, force)
+
+
+def refresh_tokens():
+    """평일 정해진 시각에 두 앱 토큰을 함께 발급. 실패하면 다음 _get이 필요할 때 발급."""
+    for app in ("KIS", "KIS2"):
+        try:
+            _token(app, force=True)
+        except Exception as e:
+            print(f"[KIS] token refresh {app} failed: {e}")
+
+
+def _cached_or_new_token(app: str, force: bool) -> str:
     tf = DATA / ("kis_token.json" if app == "KIS" else f"{app.lower()}_token.json")
     try:
         c = json.loads(tf.read_text())
-        if c["expires_at"] > time.time() + 300:
+        if not force and c["expires_at"] > time.time() + 300:
             return c["token"]
     except Exception:
         pass
@@ -44,6 +64,7 @@ def _token(app: str = "KIS") -> str:
     tf.write_text(json.dumps({"token": j["access_token"],
                               "expires_at": time.time() + int(j.get("expires_in", 86400))}))
     os.chmod(tf, 0o600)
+    print(f"[KIS] token issued: {app}")
     return j["access_token"]
 
 
@@ -301,7 +322,41 @@ def overview():
     return build_overview(summ, holds, datetime.now(TZ["KR"]).strftime("%Y-%m"))
 
 
+def _check_token():
+    # 동시 요청 → 발급 1회, 유효 토큰 재사용, refresh_tokens는 앱별 1회 (발급 API는 가짜)
+    global DATA
+    calls, real_post, real_data, env = [], requests.post, DATA, dict(os.environ)
+
+    class R:
+        def json(self):
+            return {"access_token": "t", "expires_in": 86400}
+
+    def post(*a, **kw):
+        calls.append(1)
+        time.sleep(0.2)
+        return R()
+
+    try:
+        with tempfile.TemporaryDirectory() as d:
+            DATA, requests.post = Path(d), post
+            os.environ.update({f"{a}_APP_{k}": "x" for a in ("KIS", "KIS2") for k in ("KEY", "SECRET")})
+            ts = [threading.Thread(target=_token, args=("KIS2",)) for _ in range(2)]
+            for t in ts:
+                t.start()
+            for t in ts:
+                t.join()
+            _token("KIS2")
+            assert len(calls) == 1, calls
+            refresh_tokens()
+            assert len(calls) == 3, calls
+    finally:
+        DATA, requests.post = real_data, real_post
+        os.environ.clear()
+        os.environ.update(env)
+
+
 def _self_check():
+    _check_token()
     # 방어적 파서: 이름 없는 행/평가금액 없는 행 스킵, 콤마 숫자 처리
     rows = [{"pdno": "005930", "prdt_name": "삼성전자", "hldg_qty": "3", "evlu_amt": "210,000"},
             {"pdno": "X", "hldg_qty": "1", "evlu_amt": "5"}, {"prdt_name": "무금액"}, "bad"]

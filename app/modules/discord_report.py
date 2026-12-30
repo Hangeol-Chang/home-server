@@ -7,7 +7,7 @@ from apscheduler.schedulers.background import BackgroundScheduler
 from apscheduler.triggers.cron import CronTrigger
 from utils.database import get_db_connection, resolve_tier_id
 from modules.naverpay_checker import check_naverpay
-from modules.kis_client import snapshot as kis_snapshot
+from modules.kis_client import refresh_tokens as kis_refresh_tokens, snapshot as kis_snapshot
 
 
 def _prev_month(year: int, month: int) -> tuple:
@@ -570,6 +570,12 @@ def init_scheduler():
     )
 
     # KIS 스냅샷: 국내 마감(15:30 KST) +20분, 해외 마감(16:00 ET) +30분. 서버 TZ는 UTC라 명시
+    # KIS 토큰 2개는 첫 스냅샷 직전에 함께 발급 (24h 유효 → 다음날 새벽 해외 스냅샷까지 커버)
+    scheduler.add_job(
+        kis_refresh_tokens,
+        trigger=CronTrigger(day_of_week='mon-fri', hour=15, minute=45, timezone='Asia/Seoul'),
+        id='kis_token_refresh', replace_existing=True
+    )
     scheduler.add_job(
         kis_snapshot, args=['KR'],
         trigger=CronTrigger(day_of_week='mon-fri', hour=15, minute=50, timezone='Asia/Seoul'),

@@ -12,6 +12,15 @@ export async function resolvePendingTransaction(id, status) {
 	return apiPut(`${API_BASE}/pending-transactions/${id}`, { status });
 }
 
+// ===== Bank Balance (계좌 잔액) =====
+export async function getBankBalances() {
+	return apiGet(`${API_BASE}/bank-balance`);
+}
+
+export async function setBankBalance(account, balance) {
+	return apiPut(`${API_BASE}/bank-balance`, { account, balance });
+}
+
 // ===== Classes (거래 분류) =====
 export async function getClasses() {
 	return apiGet(`${API_BASE}/classes`);

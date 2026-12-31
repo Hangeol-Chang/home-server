@@ -6,6 +6,7 @@
 	import TransactionList from '$lib/components/asset-manager/TransactionList.svelte';
 	import CalendarView from '$lib/components/asset-manager/CalendarView.svelte';
 	import PeriodComparison from '$lib/components/asset-manager/PeriodComparison.svelte';
+	import BankBalance from '$lib/components/asset-manager/BankBalance.svelte';
 	import StockSection from '$lib/components/asset-manager/StockSection.svelte';
 	import YearlyIncomeChart from '$lib/components/asset-manager/YearlyIncomeChart.svelte';
 	import { getTransactions } from '$lib/api/asset-manager.js';
@@ -124,6 +125,9 @@
 
 	<!-- 거래 등록 폼 -->
 	<TransactionForm bind:isOpen={isFormOpen} initialTransaction={editTransaction} onSuccess={handleTransactionSuccess} />
+
+	<!-- 계좌 잔액 -->
+	<BankBalance />
 
 	<!-- AI 재무 리포트 생성 -->
 	<LLMReportGenerator />

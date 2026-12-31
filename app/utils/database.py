@@ -138,6 +138,19 @@ def init_database():
             )
         """)
 
+        # 계좌 잔액 이력. 알림에 잔액이 없어 직접 입력한 값(manual)에 입출금을 누적한다.
+        cursor.execute("""
+            CREATE TABLE IF NOT EXISTS bank_balance (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                account TEXT NOT NULL,
+                key TEXT UNIQUE,
+                kind TEXT NOT NULL,
+                amount INTEGER NOT NULL,
+                balance INTEGER NOT NULL,
+                created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+            )
+        """)
+
         # 반영 완료한 취소 메일 (같은 취소를 매시간 다시 차감하지 않기 위함)
         cursor.execute("""
             CREATE TABLE IF NOT EXISTS pending_cancels (

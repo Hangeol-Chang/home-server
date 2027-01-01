@@ -219,7 +219,6 @@
     .board {
         display: grid;
         grid-template-columns: repeat(4, minmax(160px, 1fr));
-        gap: 8px;
         overflow-x: auto;
     }
 
@@ -229,18 +228,21 @@
         gap: 8px;
         min-height: 120px;
         padding: 8px;
-        border: 1px solid var(--line);
-        border-radius: var(--radius-md);
+    }
+
+    .column + .column {
+        border-left: 1px solid var(--line);
     }
 
     .card {
         display: flex;
         flex-direction: column;
         gap: 4px;
-        padding: 8px;
-        border: 1px solid var(--line);
-        border-radius: var(--radius-md);
-        background: var(--surface, #fff);
+        padding: 0 0 8px;
+        border: none;
+        border-bottom: 1px solid var(--line);
+        border-radius: 0;
+        background: none;
         font: inherit;
         text-align: left;
         overflow-wrap: anywhere;
@@ -248,7 +250,8 @@
     }
 
     .key {
-        font-size: 0.75rem;
+        font-size: 0.6rem;
+        opacity: 0.6;
         color: var(--ink-muted);
         white-space: nowrap;
     }

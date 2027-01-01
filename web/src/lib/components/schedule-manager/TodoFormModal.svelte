@@ -231,7 +231,6 @@
                             <button type="button" class="icon-btn" onclick={() => endDate = ''} aria-label="종료일 비우기" disabled={loading}>×</button>
                         {/if}
                     </div>
-                    <small>종료일을 비우면 끝날 때까지 열린 할일이 됩니다.</small>
                 </div>
 
                 <div class="form-group">

@@ -17,7 +17,13 @@ export async function getTodos(startDate, endDate, includeCompleted = true) {
     if (startDate) params.start_date = startDate;
     if (endDate) params.end_date = endDate;
     params.include_completed = includeCompleted;
-    return apiGet(`${API_BASE}/todos`, params);
+    const todos = await apiGet(`${API_BASE}/todos`, params);
+    // 캘린더 배치는 end_date를 쓰므로 표시용 날짜를 넣고, 저장된 값은 따로 둔다
+    return todos.map((t) => ({ ...t, end_date: t.display_end, saved_end_date: t.end_date }));
+}
+
+export async function getOpenTodos(date) {
+    return apiGet(`${API_BASE}/todos`, { open_as_of: date });
 }
 
 export async function createTodo(todo) {

@@ -36,6 +36,8 @@
             onTodoChange();
         } catch (err) {
             console.error('Failed to toggle todo:', err);
+            alert(err.message);
+            onTodoChange();
         } finally {
             loading = { ...loading, [todo.id]: false };
         }
@@ -135,7 +137,9 @@
                                     </button>
                                     <span class="color-dot" style="background-color: {todo.color || '#10B981'};"></span>
                                     <span class="item-title" class:strikethrough={todo.is_completed}>{todo.title}</span>
-                                    {#if todo.start_date !== todo.end_date}
+                                    {#if !todo.is_completed}
+                                        <span class="item-date">{todo.start_date} ~</span>
+                                    {:else if todo.start_date !== todo.end_date}
                                         <span class="item-date">{todo.start_date} ~ {todo.end_date}</span>
                                     {/if}
                                     <div class="item-actions">

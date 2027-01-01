@@ -43,8 +43,46 @@ def resolve_tier_id(cursor, tier_id: Optional[int], sub_category_id: Optional[in
     row = cursor.fetchone()
     return row[0] if row else None
 
+TODOS_SCHEMA = """
+    CREATE TABLE IF NOT EXISTS todos (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        title TEXT NOT NULL,
+        description TEXT,
+        start_date DATE NOT NULL,
+        end_date DATE, -- NULL: 열린 할 일, 값 있음: 그 날 완료
+        color TEXT DEFAULT '#10B981',
+        created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+        updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+    )
+"""
+
+def migrate_todos_open_end():
+    """end_date NOT NULL + is_completed 구조의 todos를 end_date 단일 기준으로 이관 (1회)"""
+    with get_db_connection() as conn:
+        columns = {row["name"]: row for row in conn.execute("PRAGMA table_info(todos)")}
+        if "end_date" not in columns or not columns["end_date"]["notnull"]:
+            return
+
+        backup = sqlite3.connect(f"{DB_PATH}.bak-todos")
+        try:
+            conn.backup(backup)
+        finally:
+            backup.close()
+
+        # sqlite3는 DDL 앞에 트랜잭션을 자동으로 열지 않는다
+        conn.execute("BEGIN IMMEDIATE")
+        conn.execute("ALTER TABLE todos RENAME TO todos_old")
+        conn.execute(TODOS_SCHEMA)
+        conn.execute("""
+            INSERT INTO todos (id, title, description, start_date, end_date, color, created_at, updated_at)
+            SELECT id, title, description, start_date, CASE WHEN is_completed THEN end_date END, color, created_at, updated_at
+            FROM todos_old
+        """)
+        conn.execute("DROP TABLE todos_old")
+
 def init_database():
     """데이터베이스 테이블 생성 및 초기 데이터 삽입"""
+    migrate_todos_open_end()
     with get_db_connection() as conn:
         cursor = conn.cursor()
         
@@ -240,19 +278,7 @@ def init_database():
                 raise e
 
         # 12. todos 테이블 (할일 관리)
-        cursor.execute("""
-            CREATE TABLE IF NOT EXISTS todos (
-                id INTEGER PRIMARY KEY AUTOINCREMENT,
-                title TEXT NOT NULL,
-                description TEXT,
-                start_date DATE NOT NULL,
-                end_date DATE NOT NULL,
-                color TEXT DEFAULT '#10B981',
-                is_completed BOOLEAN DEFAULT FALSE,
-                created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
-                updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
-            )
-        """)
+        cursor.execute(TODOS_SCHEMA)
 
         # 13. weekly_schedules 테이블 (주간 타임테이블)
         cursor.execute("""

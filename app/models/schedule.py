@@ -85,9 +85,8 @@ class TodoBase(BaseModel):
     title: str
     description: Optional[str] = None
     start_date: date
-    end_date: date
+    end_date: Optional[date] = None  # 없으면 열린 할 일
     color: Optional[str] = "#10B981"  # 기본 녹색
-    is_completed: bool = False
 
 class TodoCreate(TodoBase):
     pass
@@ -98,10 +97,11 @@ class TodoUpdate(BaseModel):
     start_date: Optional[date] = None
     end_date: Optional[date] = None
     color: Optional[str] = None
-    is_completed: Optional[bool] = None
 
 class Todo(TodoBase):
     id: int
+    is_completed: bool
+    display_end: date  # 캘린더에 그릴 마지막 날
     created_at: datetime
     updated_at: datetime
 

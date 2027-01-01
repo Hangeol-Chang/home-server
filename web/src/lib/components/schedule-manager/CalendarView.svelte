@@ -170,17 +170,20 @@
         // 새 날짜 계산
         const newStart = new Date(originalStart);
         newStart.setDate(newStart.getDate() + daysDiff);
-        const newEnd = new Date(todo.end_date);
+        const newEnd = new Date(todo.saved_end_date ?? todo.start_date);
         newEnd.setDate(newEnd.getDate() + daysDiff);
         
         const newStartStr = newStart.toISOString().split('T')[0];
-        const newEndStr = newEnd.toISOString().split('T')[0];
+        // 열린 할 일은 시작일만 옮긴다
+        const newEndStr = todo.saved_end_date ? newEnd.toISOString().split('T')[0] : null;
         
         try {
             await moveTodo(todo.id, newStartStr, newEndStr);
             await loadData();
         } catch (err) {
             console.error('Failed to move todo:', err);
+            alert(err.message);
+            await loadData();
         }
     }
     
@@ -197,6 +200,9 @@
             await loadData();
         } catch (err) {
             console.error('Failed to toggle todo:', err);
+            e.target.checked = todo.is_completed;
+            alert(err.message);
+            await loadData();
         }
     }
     

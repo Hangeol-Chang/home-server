@@ -1,5 +1,5 @@
 <script>
-    import { createTodo, updateTodo } from '$lib/api/schedule-manager.js';
+    import { createTodo, updateTodo, getOpenTodos } from '$lib/api/schedule-manager.js';
     import { CHART_COLORS } from '$lib/constants.js';
     import '$lib/styles/module.css';
 
@@ -17,6 +17,9 @@
     let color = $state(CHART_COLORS[4]); // 기본색: 민트
     let loading = $state(false);
     let error = $state(null);
+    let openTodos = $state([]);
+    // 종료일은 오늘(KST)까지만 지정할 수 있다
+    let today = $state('');
 
     // CHART_COLORS에서 색상 옵션 생성
     const colorOptions = CHART_COLORS.slice(0, 12).map((c, i) => ({ value: c, name: `Color ${i + 1}` }));
@@ -29,19 +32,44 @@
                 title = todo.title || '';
                 description = todo.description || '';
                 startDate = todo.start_date || '';
-                endDate = todo.end_date || '';
+                endDate = todo.saved_end_date || '';
                 color = todo.color || CHART_COLORS[4];
             } else {
                 // 생성 모드
                 title = '';
                 description = '';
                 startDate = initialDate || new Date().toISOString().split('T')[0];
-                endDate = initialDate || new Date().toISOString().split('T')[0];
+                endDate = '';
                 color = CHART_COLORS[4];
             }
             error = null;
+            openTodos = [];
+            today = new Date().toLocaleDateString('sv-SE', { timeZone: 'Asia/Seoul' });
+            if (!todo && initialDate) loadOpenTodos(initialDate);
         }
     });
+
+    async function loadOpenTodos(date) {
+        try {
+            openTodos = await getOpenTodos(date);
+        } catch (err) {
+            error = err.message;
+        }
+    }
+
+    async function finishTodo(openTodo) {
+        loading = true;
+        error = null;
+        try {
+            await updateTodo(openTodo.id, { end_date: initialDate });
+            onSuccess();
+            close();
+        } catch (err) {
+            error = err.message;
+        } finally {
+            loading = false;
+        }
+    }
 
     function close() {
         visible = false;
@@ -59,7 +87,12 @@
             return;
         }
 
-        if (startDate > endDate) {
+        if (!startDate) {
+            error = '시작일을 입력해주세요.';
+            return;
+        }
+
+        if (endDate && startDate > endDate) {
             error = '종료일은 시작일보다 같거나 이후여야 합니다.';
             return;
         }
@@ -72,7 +105,7 @@
                 title: title.trim(),
                 description: description.trim() || null,
                 start_date: startDate,
-                end_date: endDate,
+                end_date: endDate || null,
                 color: color
             };
 
@@ -86,7 +119,7 @@
             close();
         } catch (err) {
             console.error('Failed to save todo:', err);
-            error = '저장에 실패했습니다.';
+            error = err.message;
         } finally {
             loading = false;
         }
@@ -114,6 +147,28 @@
             <form class="modal-body" onsubmit={handleSubmit}>
                 {#if error}
                     <div class="error-message">{error}</div>
+                {/if}
+
+                {#if !todo && openTodos.length > 0}
+                    <div class="form-group">
+                        <!-- svelte-ignore a11y_label_has_associated_control -->
+                        <label>열린 할일 끝내기 ({initialDate})</label>
+                        <div style="display: flex; flex-direction: column; gap: 4px;">
+                            {#each openTodos as openTodo}
+                                <button
+                                    type="button"
+                                    class="btn-secondary"
+                                    onclick={() => finishTodo(openTodo)}
+                                    disabled={loading || initialDate > today}
+                                >
+                                    {openTodo.title} ({openTodo.start_date} ~)
+                                </button>
+                            {/each}
+                        </div>
+                        {#if initialDate > today}
+                            <small>미래 날짜로는 끝낼 수 없습니다.</small>
+                        {/if}
+                    </div>
                 {/if}
 
                 <div class="form-group">
@@ -146,7 +201,11 @@
                             disabled={loading}
                             onclick={(e) => e.currentTarget.showPicker()}
                         />
+                        {#if endDate}
+                            <button type="button" class="icon-btn" onclick={() => endDate = ''} aria-label="종료일 비우기" disabled={loading}>×</button>
+                        {/if}
                     </div>
+                    <small>종료일을 비우면 끝날 때까지 열린 할일이 됩니다.</small>
                 </div>
 
                 <div class="form-group">

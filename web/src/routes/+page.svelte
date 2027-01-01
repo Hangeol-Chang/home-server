@@ -60,7 +60,7 @@
 
 	.module-nav {
 		display: grid;
-		grid-template-columns: repeat(7, minmax(0, 1fr));
+		grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
 		gap: 12px;
 	}
 
@@ -95,7 +95,7 @@
 		align-items: center;
 		justify-content: center;
 		gap: 8px;
-		padding: 20px 12px;
+		padding: 20px 4px;
 		border-radius: var(--radius-md);
 		border: 1px solid transparent;
 		background: var(--bg-primary-dark);
@@ -126,6 +126,7 @@
 		font-size: 15px;
 		font-weight: 600;
 		letter-spacing: 0.02em;
+		white-space: nowrap;
 	}
 
 	.dashboard-container {
@@ -138,7 +139,6 @@
 			padding: 8px;
 
 			.module-nav {
-				grid-template-columns: repeat(4, minmax(0, 1fr));
 				gap: 8px;
 			}
 
@@ -160,24 +160,16 @@
 			padding: 4px;
 
 			.module-nav {
-				grid-template-columns: repeat(3, minmax(0, 1fr));
 				gap: 6px;
 			}
 
 			.module-btn {
-				padding: 14px 8px;
+				padding: 14px 4px;
 			}
 
 			.module-icon {
 				font-size: 22px;
 			}
-		}
-	}
-
-	/* device.isMobile은 320px 이하라 일반 폰 폭은 여기서 잡는다 */
-	@media (max-width: 480px) {
-		.home-page .module-nav {
-			grid-template-columns: repeat(3, minmax(0, 1fr));
 		}
 	}
 </style>

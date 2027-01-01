@@ -1,7 +1,7 @@
 <script>
 	import { onMount } from 'svelte';
 	import { device } from '$lib/stores/device';
-    import { getGoogleEvents, getTodos, moveTodo, toggleTodoCompletion } from '$lib/api/schedule-manager.js';
+    import { getGoogleEvents, getTodos, moveTodo } from '$lib/api/schedule-manager.js';
     import ScheduleDetailModal from './ScheduleDetailModal.svelte';
     import DayDetailModal from './DayDetailModal.svelte';
     import TodoFormModal from './TodoFormModal.svelte';
@@ -190,20 +190,6 @@
     function handleDragEnd() {
         draggingItem = null;
         dragOverDate = null;
-    }
-    
-    // Todo 체크박스 토글
-    async function handleToggleTodo(e, todo) {
-        e.stopPropagation();
-        try {
-            await toggleTodoCompletion(todo.id);
-            await loadData();
-        } catch (err) {
-            console.error('Failed to toggle todo:', err);
-            e.target.checked = todo.is_completed;
-            alert(err.message);
-            await loadData();
-        }
     }
     
     // 색상의 채도를 낮추는 함수 (완료된 할일용)
@@ -474,17 +460,6 @@
                                             onkeydown={(e) => e.key === 'Enter' && openModal(slot)}
                                         >
                                             {#if slot.isStart || !slot.isContinuedFromPrev}
-                                                {#if slot.type === 'todo'}
-                                                    <!-- svelte-ignore a11y_click_events_have_key_events -->
-                                                    <!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
-                                                    <label class="todo-checkbox" onclick={(e) => e.stopPropagation()}>
-                                                        <input 
-                                                            type="checkbox" 
-                                                            checked={slot.is_completed}
-                                                            onchange={(e) => handleToggleTodo(e, slot)}
-                                                        />
-                                                    </label>
-                                                {/if}
                                                 <span class="item-title" class:strike={slot.is_completed}>{slot.title}</span>
                                                 <span class="tooltip">{slot.title}</span>
                                             {:else}
@@ -583,35 +558,6 @@
 
     .schedule-item.completed {
         opacity: 0.7;
-    }
-
-    /* 체크박스 스타일 */
-    .todo-checkbox {
-        display: inline-flex;
-        align-items: center;
-        justify-content: center;
-        flex-shrink: 0;
-        width: 14px;
-        height: 14px;
-        margin-right: 4px;
-        cursor: pointer;
-    }
-
-    .todo-checkbox input {
-        width: 12px;
-        height: 12px;
-        margin: 0;
-        cursor: pointer;
-        accent-color: var(--text-primary);
-    }
-
-    /* 좁은 화면: 보이는 크기(12px)는 두고 눌림 영역만 24px로 (칩 높이 18px 한도) */
-    @media (max-width: 768px) {
-        .todo-checkbox {
-            width: 24px;
-            height: 18px;
-            margin: -2px -2px -2px -4px;
-        }
     }
 
     /* 제목 텍스트 */

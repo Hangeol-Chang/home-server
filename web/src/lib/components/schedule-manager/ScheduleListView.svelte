@@ -70,6 +70,22 @@
         }
     }
 
+    async function deleteSchedule() {
+        if (!confirm(`'${selectedLog.scheduleTitle}' 반복 스케줄을 삭제할까요?`)) return;
+
+        try {
+            const res = await fetch(`/api/schedule-manager/recurring-schedules/${selectedLog.schedule_id}`, {
+                method: 'DELETE'
+            });
+            if (res.ok) {
+                await fetchSchedules();
+                showLogModal = false;
+            }
+        } catch (e) {
+            console.error(e);
+        }
+    }
+
     function openLogModal(schedule) {
         const cycleStart = getCycleStartDate(schedule, new Date());
         let log = logs.find(l => l.schedule_id === schedule.id && l.cycle_start_date === cycleStart);
@@ -306,6 +322,7 @@
                     ></textarea>
                 </div>
                 <div class="form-actions">
+                    <button class="btn-danger" style="margin-right: auto;" onclick={deleteSchedule}>삭제</button>
                     <button class="btn-cancel" onclick={() => showLogModal = false}>취소</button>
                     <button class="btn-submit" onclick={saveLog}>저장</button>
                 </div>

@@ -10,17 +10,20 @@ class EpicCreate(BaseModel):
     title: EpicTitle
     description: Optional[str] = None
     status: EpicStatus = "시작 전"
+    parent_id: Optional[int] = None
 
 class EpicUpdate(BaseModel):
     title: Optional[EpicTitle] = None
     description: Optional[str] = None
     status: Optional[EpicStatus] = None
+    parent_id: Optional[int] = None  # null을 보내면 상위 해제
 
 class Epic(BaseModel):
     id: int
     title: str
     description: Optional[str] = None
     status: EpicStatus
+    parent_id: Optional[int] = None
     created_at: datetime
     updated_at: datetime
 

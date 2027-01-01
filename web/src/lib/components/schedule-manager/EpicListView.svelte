@@ -3,7 +3,7 @@
     import { device } from '$lib/stores/device';
     import { getEpics, createEpic, updateEpic, deleteEpic, getEpicTodos } from '$lib/api/schedule-manager.js';
     import SegmentedControl from '$lib/components/ui/SegmentedControl.svelte';
-    import { moveEpic } from './epic-move.js';
+    import { moveEpic, storyStatus } from './epic-move.js';
 
     // 열 순서이기도 하다
     const STATUSES = ['반복', '시작 전', '진행중', '완료'];
@@ -17,6 +17,8 @@
     let epics = $state([]);
     let editing = $state(null); // id가 없으면 새 epic
     let todos = $state([]);
+    let today = $state('');
+    let children = $derived(editing?.id ? epics.filter((e) => e.parent_id === editing.id) : []);
 
     onMount(fetchEpics);
 
@@ -30,11 +32,12 @@
 
     function openNew() {
         todos = [];
-        editing = { title: '', description: '', status: '시작 전' };
+        editing = { title: '', description: '', status: '시작 전', parent_id: null };
     }
 
     async function openEpic(epic) {
         todos = [];
+        today = new Date().toLocaleDateString('sv-SE', { timeZone: 'Asia/Seoul' });
         editing = { ...epic, description: epic.description ?? '' };
         try {
             const linked = await getEpicTodos(epic.id);
@@ -55,13 +58,13 @@
     }
 
     async function save() {
-        const { id, title, description, status } = editing;
+        const { id, title, description, status, parent_id } = editing;
         if (!title.trim()) {
             alert('제목을 입력해주세요.');
             return;
         }
         try {
-            const data = { title, description, status };
+            const data = { title, description, status, parent_id };
             await (id ? updateEpic(id, data) : createEpic(data));
             editing = null;
             await fetchEpics();
@@ -71,7 +74,7 @@
     }
 
     async function remove() {
-        if (!confirm(`'${editing.title}' epic을 삭제할까요? 연결된 할일은 남습니다.`)) return;
+        if (!confirm(`'${editing.title}' epic을 삭제할까요? 연결된 할일과 하위 epic은 남습니다.`)) return;
         try {
             await deleteEpic(editing.id);
             editing = null;
@@ -115,7 +118,9 @@
                             ondragend={() => dragged = null}
                             onclick={() => openEpic(epic)}
                         >
-                            <span class="key">{key(epic)}</span>
+                            <span class="key">
+                                {key(epic)}{#if epic.parent_id} · 상위 {key({ id: epic.parent_id })}{/if}
+                            </span>
                             <span class="title">{epic.title}</span>
                         </button>
                     {/each}
@@ -139,7 +144,7 @@
                             <td class="key">{key(epic)}</td>
                             <td><button type="button" class="row-title title">{epic.title}</button></td>
                             <td>{@render pill(epic.status)}</td>
-                            <td></td>
+                            <td class="key">{epic.parent_id ? key({ id: epic.parent_id }) : ''}</td>
                         </tr>
                     {/each}
                 </tbody>
@@ -148,7 +153,7 @@
     {/if}
 
     {#if editing}
-        <div role="none" class="modal-overlay" class:mobile={$device.isMobile} class:tablet={$device.isTablet} onclick={() => editing = null}>
+        <div role="none" class="modal-overlay panel-overlay" class:mobile={$device.isMobile} class:tablet={$device.isTablet} onclick={() => editing = null}>
             <div role="none" class="modal-container" onclick={(e) => e.stopPropagation()}>
                 <div class="chart-header">
                     <h3>{editing.id ? `${key(editing)} 수정` : '새 epic'}</h3>
@@ -169,24 +174,46 @@
                     </div>
                 {/if}
                 <div class="form-group">
+                    <label for="epic-parent">상위 epic</label>
+                    <select id="epic-parent" bind:value={editing.parent_id}>
+                        <option value={null}>없음</option>
+                        {#each epics.filter((e) => e.id !== editing.id) as e (e.id)}
+                            <option value={e.id}>{key(e)} {e.title}</option>
+                        {/each}
+                    </select>
+                </div>
+                <div class="form-group">
                     <label for="epic-description">설명</label>
                     <textarea id="epic-description" bind:value={editing.description} rows="4"></textarea>
                 </div>
                 {#if editing.id}
-                    <div class="form-group">
-                        <!-- svelte-ignore a11y_label_has_associated_control -->
-                        <label>할일</label>
-                        <ul class="todo-list">
-                            {#each todos as todo}
-                                <li class:done={todo.is_completed}>
-                                    <span>{todo.title}</span>
-                                    <span class="dates">{todo.start_date} ~ {todo.end_date ?? ''}</span>
-                                </li>
-                            {:else}
-                                <li>연결된 할일이 없습니다.</li>
-                            {/each}
-                        </ul>
-                    </div>
+                    <h4>하위 epic</h4>
+                    <ul class="linked-list">
+                        {#each children as child (child.id)}
+                            <li>
+                                <span class="key">{key(child)}</span>
+                                <span class="title">{child.title}</span>
+                                {@render pill(child.status)}
+                            </li>
+                        {:else}
+                            <li>하위 epic이 없습니다.</li>
+                        {/each}
+                    </ul>
+                    <h4>story</h4>
+                    <ul class="linked-list">
+                        {#each todos as todo (todo.id)}
+                            <li>
+                                <span class="key">STORY-{todo.id}</span>
+                                <span class="title">
+                                    {todo.title}
+                                    <span class="key">{todo.start_date} ~ {todo.end_date ?? ''}</span>
+                                </span>
+                                {@render pill(storyStatus(todo, today))}
+                            </li>
+                        {:else}
+                            <li>연결된 story가 없습니다.</li>
+                        {/each}
+                    </ul>
                 {/if}
                 <div class="form-actions">
                     {#if editing.id}
@@ -279,26 +306,68 @@
         color: var(--text-primary);
     }
 
-    .todo-list {
-        list-style: none;
-        margin: 0;
+    /* 팝업 틀을 우측 패널로. 공용 .modal-* 규칙(휴대폰 포함)보다 구체적이어야 한다 */
+    .panel-overlay.modal-overlay {
+        justify-content: flex-end;
+        align-items: stretch;
         padding: 0;
-        max-height: 200px;
-        overflow-y: auto;
     }
 
-    .todo-list li {
+    .panel-overlay .modal-container {
+        box-sizing: border-box;
+        width: 420px;
+        max-width: 100%;
+        height: 100dvh;
+        max-height: 100dvh;
+        margin: 0;
+        border-width: 0 0 0 1px;
+        border-radius: 0;
+        animation: none;
+    }
+
+    .panel-overlay .form-group {
+        flex-direction: column;
+        align-items: stretch;
+        gap: 4px;
+    }
+
+    @media (max-width: 480px) {
+        .panel-overlay .modal-container {
+            width: 100%;
+            border-width: 0;
+        }
+    }
+
+    h4 {
+        margin: 0 0 4px;
+        font-size: 0.9rem;
+        font-weight: 400;
+    }
+
+    .linked-list {
+        list-style: none;
+        margin: 0 0 16px;
+        padding: 0;
+    }
+
+    .linked-list li {
         display: flex;
-        justify-content: space-between;
+        align-items: center;
         gap: 8px;
         padding: 4px 0;
     }
 
-    .todo-list li.done {
-        opacity: 0.6;
+    .linked-list .title {
+        flex: 1;
+        min-width: 0;
+        overflow-wrap: anywhere;
     }
 
-    .dates {
-        white-space: nowrap;
+    .linked-list .title .key {
+        display: block;
+    }
+
+    .linked-list .pill {
+        flex-shrink: 0;
     }
 </style>

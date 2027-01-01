@@ -64,7 +64,8 @@ EPICS_SCHEMA = """
         description TEXT,
         status TEXT NOT NULL DEFAULT '시작 전' CHECK (status IN ('반복', '시작 전', '진행중', '완료')),
         created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
-        updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+        updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+        parent_id INTEGER -- NULL: 상위 epic 없음
     )
 """
 
@@ -143,6 +144,20 @@ def migrate_epic_status():
         if seq:
             conn.execute("DELETE FROM sqlite_sequence WHERE name = 'epics'")
             conn.execute("INSERT INTO sqlite_sequence (name, seq) VALUES ('epics', ?)", (seq["seq"],))
+
+def migrate_epic_parent():
+    """epics에 상위 epic 열을 붙인다 (1회)"""
+    with get_db_connection() as conn:
+        if "parent_id" in [row["name"] for row in conn.execute("PRAGMA table_info(epics)")]:
+            return
+
+        backup = sqlite3.connect(f"{DB_PATH}.bak-epic-parent")
+        try:
+            conn.backup(backup)
+        finally:
+            backup.close()
+
+        conn.execute("ALTER TABLE epics ADD COLUMN parent_id INTEGER")
 
 def init_database():
     """데이터베이스 테이블 생성 및 초기 데이터 삽입"""
@@ -544,6 +559,7 @@ def init_database():
     # 테이블 생성이 커밋된 뒤에 이관
     migrate_recurring_to_epics()
     migrate_epic_status()
+    migrate_epic_parent()
 
 def insert_initial_data(cursor):
     """초기 데이터 삽입"""

@@ -77,6 +77,34 @@ def epic_checks():
     assert sm.get_epics() == []
 
 
+def parent_checks():
+    new = lambda title, **kw: sm.create_epic(EpicCreate(title=title, **kw))["id"]
+    parents = lambda: {e["id"]: e["parent_id"] for e in sm.get_epics()}
+    a = new("A")
+    b = new("B")
+    c = new("C", parent_id=b)
+
+    # REQ-08: 지정, 부분 수정은 유지, null은 해제, 없는 epic은 거부
+    assert sm.update_epic(b, EpicUpdate(parent_id=a))["parent_id"] == a
+    assert sm.update_epic(b, EpicUpdate(status="진행중"))["parent_id"] == a
+    assert sm.update_epic(b, EpicUpdate(parent_id=None))["parent_id"] is None
+    sm.update_epic(b, EpicUpdate(parent_id=a))
+    rejected(lambda: sm.update_epic(b, EpicUpdate(parent_id=999)))
+    rejected(lambda: new("x", parent_id=999))
+
+    # REQ-09: 자신, 자식, 손자는 거부하고 모든 값 유지
+    before = sm.get_epics()
+    for descendant in (a, b, c):
+        rejected(lambda: sm.update_epic(a, EpicUpdate(title="바뀌면 안 됨", parent_id=descendant)))
+    assert sm.get_epics() == before
+
+    # REQ-10: 하위는 남고 상위만 없어진다. 손자의 연결은 그대로
+    story = sm.create_todo(TodoCreate(title="story", start_date=today, epic_id=a))
+    sm.delete_epic(a)
+    assert (parents()[b], parents()[c]) == (None, b)
+    assert sm.get_todo(story["id"])["epic_id"] is None
+
+
 with tempfile.TemporaryDirectory() as tmp:
     database.DB_PATH = Path(tmp, "test.db")
 
@@ -145,6 +173,7 @@ with tempfile.TemporaryDirectory() as tmp:
     assert (moved["start_date"], moved["end_date"]) == (day(2).isoformat(), None)
 
     epic_checks()
+    parent_checks()
 
 
 # 이관 전 백업: 이미 end_date 구조인 DB에는 epic_id를 붙이기 전의 상태가 남는다
@@ -201,5 +230,29 @@ with tempfile.TemporaryDirectory() as tmp:
             raise AssertionError("DB CHECK가 거부해야 함")
         except sqlite3.IntegrityError:
             pass
+
+# 상위 epic 이관: parent_id 없는 DB를 두 번 초기화
+with tempfile.TemporaryDirectory() as tmp:
+    database.DB_PATH = Path(tmp, "test.db")
+    database.init_database()
+    with database.get_db_connection() as conn:
+        conn.execute("ALTER TABLE epics DROP COLUMN parent_id")
+        conn.execute("INSERT INTO epics (title, description, status, created_at, updated_at) "
+                     "VALUES ('e', 'd', '진행중', '2020-01-01 00:00:00', '2020-02-02 00:00:00')")
+    linked = sm.create_todo(TodoCreate(title="연결", start_date=today, epic_id=1))
+
+    def dump(path):
+        conn = sqlite3.connect(path)
+        try:
+            return conn.execute("SELECT * FROM epics").fetchall()
+        finally:
+            conn.close()
+
+    before = dump(database.DB_PATH)
+    database.init_database()
+    database.init_database()
+    assert dump(database.DB_PATH) == [before[0] + (None,)]
+    assert dump(f"{database.DB_PATH}.bak-epic-parent") == before
+    assert sm.get_todo(linked["id"])["epic_id"] == 1
 
 print("OK")

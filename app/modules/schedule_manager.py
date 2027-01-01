@@ -30,6 +30,20 @@ def _fetch_epic(cursor, epic_id: int) -> dict:
     return dict(row)
 
 
+def _check_parent(cursor, epic_id: int, parent_id: Optional[int]):
+    """상위가 있는 epic이고, 거슬러 올라가도 자신이 나오지 않아야 한다"""
+    _check_epic(cursor, parent_id)
+    if cursor.execute("""
+        WITH RECURSIVE ancestors(id) AS (
+            SELECT ?
+            UNION
+            SELECT epics.parent_id FROM epics JOIN ancestors USING (id)
+        )
+        SELECT 1 FROM ancestors WHERE id = ?
+    """, (parent_id, epic_id)).fetchone():
+        raise HTTPException(status_code=400, detail="자신이나 하위 epic은 상위로 지정할 수 없습니다.")
+
+
 @router.get("/epics", response_model=List[Epic])
 def get_epics():
     with get_db_connection() as conn:
@@ -40,8 +54,10 @@ def get_epics():
 def create_epic(epic: EpicCreate):
     with get_db_connection() as conn:
         cursor = conn.cursor()
-        cursor.execute("INSERT INTO epics (title, description, status) VALUES (?, ?, ?)",
-                       (epic.title, epic.description, epic.status))
+        cursor.execute("BEGIN IMMEDIATE")  # 검사와 저장 사이에 상위가 바뀌지 않게
+        _check_epic(cursor, epic.parent_id)
+        cursor.execute("INSERT INTO epics (title, description, status, parent_id) VALUES (?, ?, ?, ?)",
+                       (epic.title, epic.description, epic.status, epic.parent_id))
         return _fetch_epic(cursor, cursor.lastrowid)
 
 
@@ -49,8 +65,12 @@ def create_epic(epic: EpicCreate):
 def update_epic(epic_id: int, epic: EpicUpdate):
     with get_db_connection() as conn:
         cursor = conn.cursor()
+        cursor.execute("BEGIN IMMEDIATE")  # 동시에 서로를 상위로 저장하지 못하게
         _fetch_epic(cursor, epic_id)
-        update_data = epic.dict(exclude_unset=True, exclude_none=True)
+        # null은 버리되 parent_id: null은 상위 해제
+        update_data = {k: v for k, v in epic.dict(exclude_unset=True).items() if v is not None or k == "parent_id"}
+        if update_data.get("parent_id") is not None:
+            _check_parent(cursor, epic_id, update_data["parent_id"])
         if update_data:
             set_clause, values = build_update_clause(update_data, touch_updated_at=True)
             cursor.execute(f"UPDATE epics SET {set_clause} WHERE id = ?", values + [epic_id])
@@ -59,11 +79,12 @@ def update_epic(epic_id: int, epic: EpicUpdate):
 
 @router.delete("/epics/{epic_id}", status_code=status.HTTP_204_NO_CONTENT)
 def delete_epic(epic_id: int):
-    """epic 삭제. 할 일은 남기고 연결만 해제"""
+    """epic 삭제. 할 일과 하위 epic은 남기고 연결만 해제"""
     with get_db_connection() as conn:
         cursor = conn.cursor()
         _fetch_epic(cursor, epic_id)
         cursor.execute("UPDATE todos SET epic_id = NULL WHERE epic_id = ?", (epic_id,))
+        cursor.execute("UPDATE epics SET parent_id = NULL WHERE parent_id = ?", (epic_id,))
         cursor.execute("DELETE FROM epics WHERE id = ?", (epic_id,))
 
 

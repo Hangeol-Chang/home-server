@@ -264,7 +264,7 @@
     .card {
         display: flex;
         flex-direction: column;
-        gap: 4px;
+        gap: 0;
         padding: 0 0 8px;
         border: none;
         border-bottom: 1px solid var(--line);
@@ -279,6 +279,7 @@
     .key {
         font-size: 0.6rem;
         opacity: 0.6;
+        line-height: 1;
         color: var(--ink-muted);
         white-space: nowrap;
     }

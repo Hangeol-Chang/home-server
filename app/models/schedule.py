@@ -1,57 +1,28 @@
-from pydantic import BaseModel
-from typing import Optional, List
+from pydantic import BaseModel, StringConstraints
+from typing import Annotated, Literal, Optional, List
 from datetime import date, datetime
 
-# --- Recurring Schedules ---
-class RecurringScheduleBase(BaseModel):
+# --- Epics ---
+EpicStatus = Literal["진행예정", "진행중", "완료됨", "반복"]
+EpicTitle = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1)]
+
+class EpicCreate(BaseModel):
+    title: EpicTitle
+    description: Optional[str] = None
+    status: EpicStatus = "진행예정"
+
+class EpicUpdate(BaseModel):
+    title: Optional[EpicTitle] = None
+    description: Optional[str] = None
+    status: Optional[EpicStatus] = None
+
+class Epic(BaseModel):
+    id: int
     title: str
     description: Optional[str] = None
-    cycle_weeks: int = 1
-    day_of_week: Optional[int] = None # 0: Mon, 6: Sun
-    start_date: date
-    is_active: bool = True
-
-class RecurringScheduleCreate(RecurringScheduleBase):
-    pass
-
-class RecurringScheduleUpdate(BaseModel):
-    title: Optional[str] = None
-    description: Optional[str] = None
-    cycle_weeks: Optional[int] = None
-    day_of_week: Optional[int] = None
-    start_date: Optional[date] = None
-    is_active: Optional[bool] = None
-
-class RecurringSchedule(RecurringScheduleBase):
-    id: int
-    created_at: datetime
-
-    class Config:
-        from_attributes = True
-
-# --- Schedule Logs ---
-class ScheduleLogBase(BaseModel):
-    schedule_id: int
-    cycle_start_date: date
-    is_completed: bool = False
-    notes: Optional[str] = None
-
-class ScheduleLogCreate(ScheduleLogBase):
-    pass
-
-class ScheduleLogUpdate(BaseModel):
-    is_completed: Optional[bool] = None
-    notes: Optional[str] = None
-    completed_at: Optional[datetime] = None
-
-class ScheduleLog(ScheduleLogBase):
-    id: int
-    completed_at: Optional[datetime] = None
+    status: EpicStatus
     created_at: datetime
     updated_at: datetime
-
-    class Config:
-        from_attributes = True
 
 # --- Long Term Plans ---
 class LongTermPlanBase(BaseModel):
@@ -87,6 +58,7 @@ class TodoBase(BaseModel):
     start_date: date
     end_date: Optional[date] = None  # 없으면 열린 할 일
     color: Optional[str] = "#10B981"  # 기본 녹색
+    epic_id: Optional[int] = None
 
 class TodoCreate(TodoBase):
     pass
@@ -97,6 +69,7 @@ class TodoUpdate(BaseModel):
     start_date: Optional[date] = None
     end_date: Optional[date] = None
     color: Optional[str] = None
+    epic_id: Optional[int] = None
 
 class Todo(TodoBase):
     id: int

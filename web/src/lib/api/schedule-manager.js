@@ -10,6 +10,28 @@ export async function getGoogleEventsForWeek(startDate, endDate) {
     return apiGet(`${API_BASE}/google-events/week`, { start_date: startDate, end_date: endDate });
 }
 
+// --- Epic API ---
+
+export async function getEpics() {
+    return apiGet(`${API_BASE}/epics`);
+}
+
+export async function createEpic(epic) {
+    return apiPost(`${API_BASE}/epics`, epic);
+}
+
+export async function updateEpic(epicId, epic) {
+    return apiPut(`${API_BASE}/epics/${epicId}`, epic);
+}
+
+export async function deleteEpic(epicId) {
+    return apiDelete(`${API_BASE}/epics/${epicId}`);
+}
+
+export async function getEpicTodos(epicId) {
+    return apiGet(`${API_BASE}/epics/${epicId}/todos`);
+}
+
 // --- Todo API ---
 
 export async function getTodos(startDate, endDate, includeCompleted = true) {

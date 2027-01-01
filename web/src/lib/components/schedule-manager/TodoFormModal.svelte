@@ -1,5 +1,5 @@
 <script>
-    import { createTodo, updateTodo, getOpenTodos } from '$lib/api/schedule-manager.js';
+    import { createTodo, updateTodo, getOpenTodos, getEpics } from '$lib/api/schedule-manager.js';
     import { CHART_COLORS } from '$lib/constants.js';
     import '$lib/styles/module.css';
 
@@ -20,6 +20,8 @@
     let openTodos = $state([]);
     // 종료일은 오늘(KST)까지만 지정할 수 있다
     let today = $state('');
+    let epics = $state([]);
+    let epicId = $state(null);
 
     // CHART_COLORS에서 색상 옵션 생성
     const colorOptions = CHART_COLORS.slice(0, 12).map((c, i) => ({ value: c, name: `Color ${i + 1}` }));
@@ -34,6 +36,7 @@
                 startDate = todo.start_date || '';
                 endDate = todo.saved_end_date || '';
                 color = todo.color || CHART_COLORS[4];
+                epicId = todo.epic_id ?? null;
             } else {
                 // 생성 모드
                 title = '';
@@ -41,13 +44,25 @@
                 startDate = initialDate || new Date().toISOString().split('T')[0];
                 endDate = '';
                 color = CHART_COLORS[4];
+                epicId = null;
             }
             error = null;
             openTodos = [];
             today = new Date().toLocaleDateString('sv-SE', { timeZone: 'Asia/Seoul' });
             if (!todo && initialDate) loadOpenTodos(initialDate);
+            loadEpics();
         }
     });
+
+    async function loadEpics() {
+        try {
+            epics = await getEpics();
+            // 화면에 남은 할 일이 이미 지운 epic을 가리키면 저장이 거부되므로 "없음"으로 돌린다
+            if (!epics.some((e) => e.id === epicId)) epicId = null;
+        } catch (err) {
+            error = err.message;
+        }
+    }
 
     async function loadOpenTodos(date) {
         try {
@@ -106,7 +121,8 @@
                 description: description.trim() || null,
                 start_date: startDate,
                 end_date: endDate || null,
-                color: color
+                color: color,
+                epic_id: epicId
             };
 
             if (todo) {
@@ -180,6 +196,16 @@
                         placeholder="할일 제목"
                         disabled={loading}
                     />
+                </div>
+
+                <div class="form-group">
+                    <label for="epic">epic</label>
+                    <select id="epic" bind:value={epicId} disabled={loading}>
+                        <option value={null}>없음</option>
+                        {#each epics as epic}
+                            <option value={epic.id}>{epic.title}</option>
+                        {/each}
+                    </select>
                 </div>
 
                 <div class="form-group">

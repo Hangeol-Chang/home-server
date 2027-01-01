@@ -4,7 +4,7 @@
 	import CalendarView from '$lib/components/schedule-manager/CalendarView.svelte';
 	import WeeklyCalendarView from '$lib/components/schedule-manager/WeeklyCalendarView.svelte';
 	import WeeklyTimetableView from '$lib/components/schedule-manager/WeeklyTimetableView.svelte';
-    import ScheduleListView from '$lib/components/schedule-manager/ScheduleListView.svelte';
+    import EpicListView from '$lib/components/schedule-manager/EpicListView.svelte';
 	import '$lib/styles/module.css';
 	import '$lib/styles/module-common.css';
 
@@ -38,7 +38,7 @@
 		</div>
 	</header>
 
-	<ScheduleListView />
+	<EpicListView />
 	<WeeklyTimetableView />
 	<WeeklyCalendarView />
 	<CalendarView />

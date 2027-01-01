@@ -14,8 +14,7 @@ from .asset import (
     PeriodSummary, MonthlyStatistics
 )
 from .schedule import (
-    RecurringSchedule, RecurringScheduleCreate, RecurringScheduleUpdate,
-    ScheduleLog, ScheduleLogCreate, ScheduleLogUpdate,
+    Epic, EpicCreate, EpicUpdate,
     LongTermPlan, LongTermPlanCreate, LongTermPlanUpdate
 )
 
@@ -30,7 +29,6 @@ __all__ = [
     "AssetTransactionDetail", "CategoryStatistics", "TierStatistics",
     "PeriodSummary", "MonthlyStatistics",
     # Schedule models
-    "RecurringSchedule", "RecurringScheduleCreate", "RecurringScheduleUpdate",
-    "ScheduleLog", "ScheduleLogCreate", "ScheduleLogUpdate",
+    "Epic", "EpicCreate", "EpicUpdate",
     "LongTermPlan", "LongTermPlanCreate", "LongTermPlanUpdate"
 ]

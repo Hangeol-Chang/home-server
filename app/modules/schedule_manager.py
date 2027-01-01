@@ -6,8 +6,7 @@ import os
 import requests
 from icalendar import Calendar
 from models.schedule import (
-    RecurringSchedule, RecurringScheduleCreate, RecurringScheduleUpdate,
-    ScheduleLog, ScheduleLogCreate, ScheduleLogUpdate,
+    Epic, EpicCreate, EpicUpdate,
     LongTermPlan, LongTermPlanCreate, LongTermPlanUpdate,
     Todo, TodoCreate, TodoUpdate,
     WeeklySchedule, WeeklyScheduleCreate, WeeklyScheduleUpdate
@@ -21,125 +20,61 @@ router = APIRouter(
     responses={404: {"description": "Not found"}}
 )
 
-# --- Recurring Schedules ---
+# --- Epics ---
 
-@router.get("/recurring-schedules", response_model=List[RecurringSchedule])
-def get_recurring_schedules(active_only: bool = True):
+def _fetch_epic(cursor, epic_id: int) -> dict:
+    cursor.execute("SELECT * FROM epics WHERE id = ?", (epic_id,))
+    row = cursor.fetchone()
+    if not row:
+        raise HTTPException(status_code=404, detail="Epic not found")
+    return dict(row)
+
+
+@router.get("/epics", response_model=List[Epic])
+def get_epics():
+    with get_db_connection() as conn:
+        return [dict(row) for row in conn.execute("SELECT * FROM epics ORDER BY id")]
+
+
+@router.post("/epics", response_model=Epic, status_code=status.HTTP_201_CREATED)
+def create_epic(epic: EpicCreate):
     with get_db_connection() as conn:
         cursor = conn.cursor()
-        query = "SELECT * FROM recurring_schedules"
-        if active_only:
-            query += " WHERE is_active = 1"
-        cursor.execute(query)
-        rows = cursor.fetchall()
-        return [dict(row) for row in rows]
+        cursor.execute("INSERT INTO epics (title, description, status) VALUES (?, ?, ?)",
+                       (epic.title, epic.description, epic.status))
+        return _fetch_epic(cursor, cursor.lastrowid)
 
-@router.post("/recurring-schedules", response_model=RecurringSchedule, status_code=status.HTTP_201_CREATED)
-def create_recurring_schedule(schedule: RecurringScheduleCreate):
+
+@router.put("/epics/{epic_id}", response_model=Epic)
+def update_epic(epic_id: int, epic: EpicUpdate):
     with get_db_connection() as conn:
         cursor = conn.cursor()
-        cursor.execute("""
-            INSERT INTO recurring_schedules (title, description, cycle_weeks, day_of_week, start_date, is_active)
-            VALUES (?, ?, ?, ?, ?, ?)
-        """, (schedule.title, schedule.description, schedule.cycle_weeks, schedule.day_of_week, schedule.start_date, schedule.is_active))
-        schedule_id = cursor.lastrowid
-        
-        cursor.execute("SELECT * FROM recurring_schedules WHERE id = ?", (schedule_id,))
-        row = cursor.fetchone()
-        return dict(row)
+        _fetch_epic(cursor, epic_id)
+        update_data = epic.dict(exclude_unset=True, exclude_none=True)
+        if update_data:
+            set_clause, values = build_update_clause(update_data, touch_updated_at=True)
+            cursor.execute(f"UPDATE epics SET {set_clause} WHERE id = ?", values + [epic_id])
+        return _fetch_epic(cursor, epic_id)
 
-@router.put("/recurring-schedules/{schedule_id}", response_model=RecurringSchedule)
-def update_recurring_schedule(schedule_id: int, schedule: RecurringScheduleUpdate):
+
+@router.delete("/epics/{epic_id}", status_code=status.HTTP_204_NO_CONTENT)
+def delete_epic(epic_id: int):
+    """epic 삭제. 할 일은 남기고 연결만 해제"""
     with get_db_connection() as conn:
         cursor = conn.cursor()
-        
-        # Check if exists
-        cursor.execute("SELECT * FROM recurring_schedules WHERE id = ?", (schedule_id,))
-        if not cursor.fetchone():
-            raise HTTPException(status_code=404, detail="Schedule not found")
-            
-        update_data = schedule.dict(exclude_unset=True)
-        if not update_data:
-            cursor.execute("SELECT * FROM recurring_schedules WHERE id = ?", (schedule_id,))
-            return dict(cursor.fetchone())
+        _fetch_epic(cursor, epic_id)
+        cursor.execute("UPDATE todos SET epic_id = NULL WHERE epic_id = ?", (epic_id,))
+        cursor.execute("DELETE FROM epics WHERE id = ?", (epic_id,))
 
-        set_clause, values = build_update_clause(update_data)
-        values.append(schedule_id)
 
-        cursor.execute(f"UPDATE recurring_schedules SET {set_clause} WHERE id = ?", values)
-        
-        cursor.execute("SELECT * FROM recurring_schedules WHERE id = ?", (schedule_id,))
-        return dict(cursor.fetchone())
-
-@router.delete("/recurring-schedules/{schedule_id}", status_code=status.HTTP_204_NO_CONTENT)
-def delete_recurring_schedule(schedule_id: int):
+@router.get("/epics/{epic_id}/todos", response_model=List[Todo])
+def get_epic_todos(epic_id: int):
     with get_db_connection() as conn:
         cursor = conn.cursor()
-        cursor.execute("DELETE FROM recurring_schedules WHERE id = ?", (schedule_id,))
-        if cursor.rowcount == 0:
-            raise HTTPException(status_code=404, detail="Schedule not found")
-
-# --- Schedule Logs ---
-
-@router.get("/schedule-logs", response_model=List[ScheduleLog])
-def get_schedule_logs(
-    start_date: Optional[date] = None,
-    end_date: Optional[date] = None,
-    schedule_id: Optional[int] = None
-):
-    with get_db_connection() as conn:
-        cursor = conn.cursor()
-        query = "SELECT * FROM schedule_logs WHERE 1=1"
-        params = []
-        
-        if start_date:
-            query += " AND cycle_start_date >= ?"
-            params.append(start_date)
-        if end_date:
-            query += " AND cycle_start_date <= ?"
-            params.append(end_date)
-        if schedule_id:
-            query += " AND schedule_id = ?"
-            params.append(schedule_id)
-            
-        cursor.execute(query, params)
-        rows = cursor.fetchall()
-        return [dict(row) for row in rows]
-
-@router.post("/schedule-logs", response_model=ScheduleLog)
-def create_or_update_log(log: ScheduleLogCreate):
-    with get_db_connection() as conn:
-        cursor = conn.cursor()
-        
-        # Check if log already exists for this schedule and cycle
-        cursor.execute("""
-            SELECT id FROM schedule_logs 
-            WHERE schedule_id = ? AND cycle_start_date = ?
-        """, (log.schedule_id, log.cycle_start_date))
-        existing = cursor.fetchone()
-        
-        now = datetime.now()
-        
-        if existing:
-            # Update
-            log_id = existing[0]
-            completed_at = now if log.is_completed else None
-            cursor.execute("""
-                UPDATE schedule_logs 
-                SET is_completed = ?, notes = ?, completed_at = ?, updated_at = ?
-                WHERE id = ?
-            """, (log.is_completed, log.notes, completed_at, now, log_id))
-        else:
-            # Create
-            completed_at = now if log.is_completed else None
-            cursor.execute("""
-                INSERT INTO schedule_logs (schedule_id, cycle_start_date, is_completed, notes, completed_at)
-                VALUES (?, ?, ?, ?, ?)
-            """, (log.schedule_id, log.cycle_start_date, log.is_completed, log.notes, completed_at))
-            log_id = cursor.lastrowid
-            
-        cursor.execute("SELECT * FROM schedule_logs WHERE id = ?", (log_id,))
-        return dict(cursor.fetchone())
+        _fetch_epic(cursor, epic_id)
+        cursor.execute(TODO_SELECT + " WHERE epic_id = :epic_id ORDER BY start_date, created_at",
+                       {"today": _today(), "epic_id": epic_id})
+        return [dict(row) for row in cursor.fetchall()]
 
 # --- Long Term Plans ---
 
@@ -310,6 +245,11 @@ def _fetch_todo(cursor, todo_id: int) -> dict:
     return dict(row)
 
 
+def _check_epic(cursor, epic_id: Optional[int]):
+    if epic_id is not None and not cursor.execute("SELECT 1 FROM epics WHERE id = ?", (epic_id,)).fetchone():
+        raise HTTPException(status_code=400, detail="없는 epic입니다.")
+
+
 def _check_dates(start: Optional[date], end: Optional[date]):
     if start is None:
         raise HTTPException(status_code=400, detail="시작일이 필요합니다.")
@@ -357,11 +297,12 @@ def create_todo(todo: TodoCreate):
     _check_dates(todo.start_date, todo.end_date)
     with get_db_connection() as conn:
         cursor = conn.cursor()
+        _check_epic(cursor, todo.epic_id)
         now = datetime.now()
         cursor.execute("""
-            INSERT INTO todos (title, description, start_date, end_date, color, created_at, updated_at)
-            VALUES (?, ?, ?, ?, ?, ?, ?)
-        """, (todo.title, todo.description, todo.start_date, todo.end_date, todo.color, now, now))
+            INSERT INTO todos (title, description, start_date, end_date, color, epic_id, created_at, updated_at)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+        """, (todo.title, todo.description, todo.start_date, todo.end_date, todo.color, todo.epic_id, now, now))
         return _fetch_todo(cursor, cursor.lastrowid)
 
 
@@ -379,6 +320,7 @@ def _update_todo(cursor, todo_id: int, update_data: dict) -> dict:
     # 날짜를 바꿀 때만 검사: 종료일이 미래인 기존 완료 기록도 제목 등은 고칠 수 있다
     if (start, end) != (current.start_date, current.end_date):
         _check_dates(start, end)
+    _check_epic(cursor, update_data.get("epic_id"))
 
     if update_data:
         update_data["updated_at"] = datetime.now()

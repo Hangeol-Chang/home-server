@@ -6,7 +6,9 @@ from pathlib import Path
 
 from fastapi import HTTPException
 
-from models.schedule import Todo, TodoCreate, TodoUpdate
+from pydantic import ValidationError
+
+from models.schedule import EpicCreate, EpicUpdate, Todo, TodoCreate, TodoUpdate
 from modules import schedule_manager as sm
 from utils import database
 
@@ -28,6 +30,52 @@ def todos(**kwargs):
     return [Todo(**row) for row in sm.get_todos(**{**args, **kwargs})]
 
 
+def epic_checks():
+    # REQ-05: 두 번 초기화했지만 3개, 상태 반복
+    epics = sm.get_epics()
+    assert [(e["title"], e["description"], e["status"]) for e in epics] == [
+        ("독서", "매달", "반복"), ("정비", "", "반복"), ("운동", None, "반복")]
+
+    # REQ-02, REQ-03
+    epic = sm.create_epic(EpicCreate(title=" 새 epic "))
+    assert (epic["title"], epic["status"]) == ("새 epic", "진행예정")
+    for bad in (lambda: EpicCreate(title="  "), lambda: EpicUpdate(status="보류")):
+        try:
+            bad()
+            raise AssertionError("거부되어야 함")
+        except ValidationError:
+            pass
+    assert sm.update_epic(epic["id"], EpicUpdate(status="진행중", title="바뀜"))["status"] == "진행중"
+
+    # REQ-06, REQ-07
+    linked = sm.create_todo(TodoCreate(title="연결", start_date=day(-2), epic_id=epic["id"]))
+    done = sm.create_todo(TodoCreate(title="끝", start_date=today, end_date=today))
+    assert done["epic_id"] is None
+    sm.update_todo(done["id"], TodoUpdate(epic_id=epic["id"]))
+    assert [(t["title"], t["end_date"]) for t in sm.get_epic_todos(epic["id"])] == [
+        ("연결", None), ("끝", today.isoformat())]
+    assert sm.update_todo(done["id"], TodoUpdate(epic_id=None))["epic_id"] is None
+    rejected(lambda: sm.create_todo(TodoCreate(title="x", start_date=today, epic_id=999)))
+    rejected(lambda: sm.update_todo(done["id"], TodoUpdate(epic_id=999)))
+
+    # REQ-08
+    sm.delete_epic(epic["id"])
+    assert sm.get_todo(linked["id"])["epic_id"] is None
+    for missing in (lambda: sm.delete_epic(epic["id"]), lambda: sm.get_epic_todos(999),
+                    lambda: sm.update_epic(999, EpicUpdate(title="x"))):
+        try:
+            missing()
+            raise AssertionError("404여야 함")
+        except HTTPException as e:
+            assert e.status_code == 404
+
+    # 지운 epic은 재시작해도 되살아나지 않는다
+    for e in sm.get_epics():
+        sm.delete_epic(e["id"])
+    database.init_database()
+    assert sm.get_epics() == []
+
+
 with tempfile.TemporaryDirectory() as tmp:
     database.DB_PATH = Path(tmp, "test.db")
 
@@ -38,6 +86,11 @@ with tempfile.TemporaryDirectory() as tmp:
         created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP, updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP)""")
     old.executemany("INSERT INTO todos (id, title, start_date, end_date, is_completed) VALUES (?, ?, ?, ?, ?)",
                     [(3, "완료", day(-5), day(-4), 1), (7, "미완료", day(-3), day(-3), 0), (9, "미래 완료", day(1), day(2), 1)])
+    old.execute("""CREATE TABLE recurring_schedules (id INTEGER PRIMARY KEY AUTOINCREMENT, title TEXT NOT NULL,
+        description TEXT, cycle_weeks INTEGER NOT NULL DEFAULT 1, day_of_week INTEGER, start_date DATE NOT NULL,
+        is_active BOOLEAN DEFAULT TRUE, created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP)""")
+    old.executemany("INSERT INTO recurring_schedules (title, description, start_date) VALUES (?, ?, ?)",
+                    [("독서", "매달", day(-30)), ("정비", "", day(-30)), ("운동", None, day(-30))])
     old.commit()
     old.close()
 
@@ -89,5 +142,21 @@ with tempfile.TemporaryDirectory() as tmp:
     assert sm.move_todo(3, day(-2), day(-1))["end_date"] == day(-1).isoformat()
     moved = sm.move_todo(7, day(2), day(2))
     assert (moved["start_date"], moved["end_date"]) == (day(2).isoformat(), None)
+
+    epic_checks()
+
+
+# 이관 전 백업: 이미 end_date 구조인 DB에는 epic_id를 붙이기 전의 상태가 남는다
+with tempfile.TemporaryDirectory() as tmp:
+    database.DB_PATH = Path(tmp, "test.db")
+    database.init_database()
+    with database.get_db_connection() as conn:
+        conn.execute("DROP TABLE epics")
+        conn.execute("ALTER TABLE todos DROP COLUMN epic_id")
+    database.init_database()
+    backup = sqlite3.connect(f"{database.DB_PATH}.bak-epics")
+    assert "epic_id" not in [r[1] for r in backup.execute("PRAGMA table_info(todos)")]
+    backup.close()
+    assert sm.create_todo(TodoCreate(title="x", start_date=today))["epic_id"] is None
 
 print("OK")

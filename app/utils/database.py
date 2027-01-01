@@ -50,6 +50,7 @@ TODOS_SCHEMA = """
         description TEXT,
         start_date DATE NOT NULL,
         end_date DATE, -- NULL: 열린 할 일, 값 있음: 그 날 완료
+        epic_id INTEGER, -- NULL: epic 없음
         color TEXT DEFAULT '#10B981',
         created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
         updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
@@ -79,6 +80,37 @@ def migrate_todos_open_end():
             FROM todos_old
         """)
         conn.execute("DROP TABLE todos_old")
+
+def migrate_recurring_to_epics():
+    """epics 테이블을 만들며 반복 스케줄을 옮긴다 (1회). 테이블이 있으면 이미 이관된 것"""
+    with get_db_connection() as conn:
+        if conn.execute("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'epics'").fetchone():
+            return
+
+        backup = sqlite3.connect(f"{DB_PATH}.bak-epics")
+        try:
+            conn.backup(backup)
+        finally:
+            backup.close()
+
+        conn.execute("BEGIN IMMEDIATE")
+        # 새 DB와 방금 재생성한 todos에는 이미 있다
+        if "epic_id" not in [row["name"] for row in conn.execute("PRAGMA table_info(todos)")]:
+            conn.execute("ALTER TABLE todos ADD COLUMN epic_id INTEGER")
+        conn.execute("""
+            CREATE TABLE epics (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                title TEXT NOT NULL,
+                description TEXT,
+                status TEXT NOT NULL DEFAULT '진행예정' CHECK (status IN ('진행예정', '진행중', '완료됨', '반복')),
+                created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+            )
+        """)
+        conn.execute("""
+            INSERT INTO epics (title, description, status, created_at)
+            SELECT title, description, '반복', created_at FROM recurring_schedules ORDER BY id
+        """)
 
 def init_database():
     """데이터베이스 테이블 생성 및 초기 데이터 삽입"""
@@ -279,7 +311,6 @@ def init_database():
 
         # 12. todos 테이블 (할일 관리)
         cursor.execute(TODOS_SCHEMA)
-
         # 13. weekly_schedules 테이블 (주간 타임테이블)
         cursor.execute("""
             CREATE TABLE IF NOT EXISTS weekly_schedules (
@@ -475,7 +506,11 @@ def init_database():
             print("Sub Category Migration completed.")
 
         conn.commit()
+
         print("Database initialized successfully!")
+
+    # 테이블 생성이 커밋된 뒤에 이관
+    migrate_recurring_to_epics()
 
 def insert_initial_data(cursor):
     """초기 데이터 삽입"""

@@ -117,7 +117,7 @@
         }
     }
     
-    async function handleTodoChange() {
+    export async function handleTodoChange() {
         await loadData();
         if (selectedDate) {
             selectedDayTodos = todos.filter(t => 

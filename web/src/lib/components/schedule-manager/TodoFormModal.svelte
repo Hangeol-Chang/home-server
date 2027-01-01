@@ -1,5 +1,5 @@
 <script>
-    import { createTodo, updateTodo, getOpenTodos, getEpics } from '$lib/api/schedule-manager.js';
+    import { createTodo, updateTodo, getOpenTodos, getEpics, deleteTodo } from '$lib/api/schedule-manager.js';
     import { CHART_COLORS } from '$lib/constants.js';
     import '$lib/styles/module.css';
 
@@ -90,6 +90,21 @@
         visible = false;
     }
 
+    async function remove() {
+        if (!confirm(`"${todo.title}" 할일을 삭제하시겠습니까?`)) return;
+        loading = true;
+        error = null;
+        try {
+            await deleteTodo(todo.id);
+            onSuccess();
+            close();
+        } catch (err) {
+            error = err.message;
+        } finally {
+            loading = false;
+        }
+    }
+
     function handleKeydown(e) {
         if (e.key === 'Escape') close();
     }
@@ -147,12 +162,12 @@
 {#if visible}
     <!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
     <!-- svelte-ignore a11y_no_noninteractive_tabindex -->
-    <div class="modal-overlay" onclick={close} role="button" tabindex="0" onkeydown={(e) => e.key === 'Enter' && close()}>
+    <div class="modal-overlay" class:panel-overlay={todo} onclick={close} role="button" tabindex="0" onkeydown={(e) => e.key === 'Enter' && close()}>
         <!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
         <!-- svelte-ignore a11y_no_noninteractive_tabindex -->
         <div class="modal-container" onclick={(e) => e.stopPropagation()} role="document" tabindex="0" onkeydown={(e) => e.key === 'Enter' && e.stopPropagation()}>
             <div class="modal-header">
-                <h3 class="modal-title">{todo ? '할일 수정' : '새 할일'}</h3>
+                <h3 class="modal-title">{todo ? `STORY-${todo.id} 수정` : '새 할일'}</h3>
                 <button class="icon-btn" onclick={close} aria-label="닫기">
                     <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
                         <line x1="18" y1="6" x2="6" y2="18"></line>
@@ -263,6 +278,9 @@
                 </div>
 
                 <div class="modal-actions">
+                    {#if todo}
+                        <button type="button" class="btn-danger" style="margin-right: auto;" onclick={remove} disabled={loading}>삭제</button>
+                    {/if}
                     <button type="button" class="btn-secondary" onclick={close} disabled={loading}>
                         취소
                     </button>

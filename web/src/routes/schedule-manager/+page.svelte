@@ -11,6 +11,7 @@
 	// 상태 관리
 	let loading = $state(true);
 	let error = $state('');
+	let calendar;
 
 	onMount(async () => {
 		// TODO: Load schedule data
@@ -38,8 +39,8 @@
 		</div>
 	</header>
 
-	<EpicListView />
-	<CalendarView />
+	<EpicListView onStoryChange={() => calendar.handleTodoChange()} />
+	<CalendarView bind:this={calendar} />
 	<WeeklyTimetableView />
 	<WeeklyCalendarView />
 </div>

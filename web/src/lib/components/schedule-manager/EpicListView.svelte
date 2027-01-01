@@ -4,6 +4,9 @@
     import { getEpics, createEpic, updateEpic, deleteEpic, getEpicTodos } from '$lib/api/schedule-manager.js';
     import SegmentedControl from '$lib/components/ui/SegmentedControl.svelte';
     import { moveEpic, storyStatus } from './epic-move.js';
+    import TodoFormModal from './TodoFormModal.svelte';
+
+    let { onStoryChange = () => {} } = $props();
 
     // 열 순서이기도 하다
     const STATUSES = ['반복', '시작 전', '진행중', '완료'];
@@ -17,6 +20,8 @@
     let epics = $state([]);
     let editing = $state(null); // id가 없으면 새 epic
     let todos = $state([]);
+    let story = $state(null);
+    let showStory = $state(false);
     let today = $state('');
     let children = $derived(editing?.id ? epics.filter((e) => e.parent_id === editing.id) : []);
 
@@ -42,6 +47,24 @@
         try {
             const linked = await getEpicTodos(epic.id);
             if (editing?.id === epic.id) todos = linked;
+        } catch (e) {
+            alert(e.message);
+        }
+    }
+
+    function openStory(todo) {
+        // 폼은 저장된 종료일을 saved_end_date에서 읽는다
+        story = { ...todo, saved_end_date: todo.end_date };
+        showStory = true;
+    }
+
+    async function storyChanged() {
+        onStoryChange();
+        const id = editing?.id;
+        if (!id) return;
+        try {
+            const linked = await getEpicTodos(id);
+            if (editing?.id === id) todos = linked;
         } catch (e) {
             alert(e.message);
         }
@@ -204,10 +227,10 @@
                         {#each todos as todo (todo.id)}
                             <li>
                                 <span class="key">STORY-{todo.id}</span>
-                                <span class="title">
+                                <button type="button" class="row-title title" onclick={() => openStory(todo)}>
                                     {todo.title}
                                     <span class="key">{todo.start_date} ~ {todo.end_date ?? ''}</span>
-                                </span>
+                                </button>
                                 {@render pill(storyStatus(todo, today))}
                             </li>
                         {:else}
@@ -225,6 +248,8 @@
             </div>
         </div>
     {/if}
+
+    <TodoFormModal bind:visible={showStory} todo={story} onSuccess={storyChanged} />
 </div>
 
 <style>
@@ -305,38 +330,6 @@
     .title {
         font-weight: 300;
         color: var(--text-primary);
-    }
-
-    /* 팝업 틀을 우측 패널로. 공용 .modal-* 규칙(휴대폰 포함)보다 구체적이어야 한다 */
-    .panel-overlay.modal-overlay {
-        justify-content: flex-end;
-        align-items: stretch;
-        padding: 0;
-    }
-
-    .panel-overlay .modal-container {
-        box-sizing: border-box;
-        width: 420px;
-        max-width: 100%;
-        height: 100dvh;
-        max-height: 100dvh;
-        margin: 0;
-        border-width: 0 0 0 1px;
-        border-radius: 0;
-        animation: none;
-    }
-
-    .panel-overlay .form-group {
-        flex-direction: column;
-        align-items: stretch;
-        gap: 4px;
-    }
-
-    @media (max-width: 480px) {
-        .panel-overlay .modal-container {
-            width: 100%;
-            border-width: 0;
-        }
     }
 
     h4 {

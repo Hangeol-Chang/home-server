@@ -541,6 +541,39 @@
     }
 }
 
+/* 팝업 틀을 우측 패널로(epic, story). 위 .modal-* 규칙과 컴포넌트의 .modal-container보다 구체적이어야 한다 */
+.modal-overlay.panel-overlay {
+    justify-content: flex-end;
+    align-items: stretch;
+    padding: 0;
+}
+
+.modal-overlay.panel-overlay .modal-container {
+    box-sizing: border-box;
+    width: 420px;
+    max-width: 100%;
+    height: 100dvh;
+    max-height: 100dvh;
+    overflow-y: auto;
+    margin: 0;
+    border-width: 0 0 0 1px;
+    border-radius: 0;
+    animation: none;
+}
+
+.modal-overlay.panel-overlay .form-group {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 4px;
+}
+
+@media (max-width: 480px) {
+    .modal-overlay.panel-overlay .modal-container {
+        width: 100%;
+        border-width: 0;
+    }
+}
+
 /* Form Styles Extension */
 .required {
     color: var(--danger);

@@ -54,6 +54,7 @@
 		-webkit-line-clamp: 2;
 		line-clamp: 2;
 		overflow: hidden;
+		overflow-wrap: anywhere;
 		font-size: 0.8rem;
 		color: var(--text-primary);
 	}

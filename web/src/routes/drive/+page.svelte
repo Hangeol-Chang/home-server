@@ -938,6 +938,7 @@
 	.sel-bar span { font-weight: 600; margin-right: 4px; }
 	.file-list.drag-over { outline: 2px dashed var(--accent); outline-offset: -2px; }
 	.col-check { width: 32px; padding-right: 0 !important; }
+	.card-check, .col-check input { width: 24px; height: 24px; }
 	.file-row.sel td { background: var(--bg-tertiary); }
 	.item-dir { font-size: 0.75rem; color: var(--text-tertiary); padding-left: 24px; }
 	.grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 16px 12px; padding: 12px 0; }

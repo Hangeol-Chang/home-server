@@ -1,4 +1,29 @@
 const NO_FOLDER = '폴더 없음';
+const VIEW_KEY = 'books-view';
+const GRID_CELL = 80; // 배경 점선 격자 한 칸 (zoom 1 기준 px)
+
+/** 저장된 뷰. 저장소가 막힌 브라우저에서는 'graph' */
+export function loadView(storage) {
+	try {
+		return (storage ?? localStorage).getItem(VIEW_KEY) === 'grid' ? 'grid' : 'graph';
+	} catch {
+		return 'graph';
+	}
+}
+
+export function saveView(view, storage) {
+	try {
+		(storage ?? localStorage).setItem(VIEW_KEY, view);
+	} catch {
+		// 기억만 못 할 뿐 전환은 된다
+	}
+}
+
+/** 격자 선은 타일 가운데에 있으므로 반 칸 당겨야 선이 원점(pan)을 지난다 */
+export function gridStyle(zoom, panX, panY) {
+	const cell = GRID_CELL * zoom;
+	return { size: `${cell}px ${cell}px`, position: `${panX - cell / 2}px ${panY - cell / 2}px` };
+}
 
 /**
  * 독후감 노드를 서재 바로 아래 연도 폴더별로 묶는다. 폴더도 책도 최신순이고,
@@ -17,6 +42,7 @@ export function groupByYear(nodes) {
 	return [...groups]
 		.sort(([a], [b]) => b.localeCompare(a))
 		.map(([year, books]) => ({
+			year, // 묶음의 key. 실제 폴더명이 '폴더 없음'이어도 겹치지 않는다
 			name: year || NO_FOLDER,
 			books: books.sort((a, b) =>
 				(b.read_date ?? '').localeCompare(a.read_date ?? '', undefined, { numeric: true })

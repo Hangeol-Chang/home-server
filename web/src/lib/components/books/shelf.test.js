@@ -1,6 +1,6 @@
 // node src/lib/components/books/shelf.test.js
 import assert from 'node:assert/strict';
-import { groupByYear } from './shelf.js';
+import { groupByYear, gridStyle, loadView, saveView } from './shelf.js';
 
 const folder = (path) => ({ path, type: 'folder', read_date: null });
 const file = (path, read_date = null) => ({ path, type: 'file', read_date });
@@ -28,8 +28,6 @@ assert.deepEqual(
 );
 assert.deepEqual(shape([]), []);
 
-console.log('shelf ok');
-
 // 손으로 고친 0 없는 달도 순서가 맞아야 한다
 const unpadded = ['2026-9', '2026-12'].map((read_date) => ({
 	path: `1_독서기록/2026/${read_date}.md`,
@@ -40,3 +38,43 @@ assert.deepStrictEqual(
 	groupByYear(unpadded)[0].books.map((b) => b.read_date),
 	['2026-12', '2026-9']
 );
+
+// 실제 폴더명이 '폴더 없음'이어도 key(year)는 겹치지 않는다
+const clash = groupByYear([file(`${root}/폴더 없음/a.md`), file(`${root}/b.md`)]);
+assert.equal(new Set(clash.map((g) => g.year)).size, 2);
+
+// 뷰 저장/복원, 저장소가 막혀도 동작
+const store = new Map();
+const storage = { getItem: (k) => store.get(k) ?? null, setItem: (k, v) => store.set(k, v) };
+assert.equal(loadView(storage), 'graph');
+saveView('grid', storage);
+assert.equal(loadView(storage), 'grid');
+saveView('graph', storage);
+assert.equal(loadView(storage), 'graph');
+const blocked = {
+	getItem: () => {
+		throw new Error('blocked');
+	},
+	setItem: () => {
+		throw new Error('blocked');
+	}
+};
+assert.equal(loadView(blocked), 'graph');
+assert.doesNotThrow(() => saveView('grid', blocked));
+
+// 배경 격자: 칸은 zoom에 비례하고, 타일 가운데의 선이 pan(원점)을 지난다
+for (const [zoom, panX, panY] of [
+	[1, 0, 0],
+	[0.2, 137, -41],
+	[3, -500, 260]
+]) {
+	const { size, position } = gridStyle(zoom, panX, panY);
+	const [w, h] = size.split(' ').map(parseFloat);
+	const [x, y] = position.split(' ').map(parseFloat);
+	assert.equal(w, 80 * zoom);
+	assert.equal(h, 80 * zoom);
+	assert.ok(Math.abs(x + w / 2 - panX) < 1e-9);
+	assert.ok(Math.abs(y + h / 2 - panY) < 1e-9);
+}
+
+console.log('shelf ok');

@@ -4,7 +4,7 @@
 	import { getGraph, getNote, saveNote, createReview, linkBook } from '$lib/api/library.js';
 	import BookPicker from '$lib/components/books/BookPicker.svelte';
 	import BookCard from '$lib/components/books/BookCard.svelte';
-	import { groupByYear } from '$lib/components/books/shelf.js';
+	import { groupByYear, gridStyle, loadView, saveView } from '$lib/components/books/shelf.js';
 	import { pullRepository } from '$lib/api/notebook.js';
 	import TuiEditor from '$lib/components/notebook/TuiEditor.svelte';
 	import '$lib/styles/module.css';
@@ -13,8 +13,6 @@
 	const DRAG_THRESHOLD = 5;
 	const ZOOM_MIN = 0.2;
 	const ZOOM_MAX = 3;
-	const GRID_CELL = 80; // 배경 점선 격자 한 칸 (zoom 1 기준 px)
-	const VIEW_KEY = 'books-view';
 
 	// force layout 파라미터 (d3-force 기본값 계열). 화면이 너무 빽빽/헐겁다면 여기만 조정
 	const REPULSION = 900; // 노드끼리 밀어내는 힘 (1/d) — 제목+날짜 라벨이 겹치지 않을 만큼
@@ -41,6 +39,7 @@
 	let canvasWrapperEl = $state();
 	let view = $state(null); // 'graph' | 'grid', null = 저장된 값을 읽기 전 (SSR)
 	let shelf = $derived(groupByYear(nodes));
+	let grid = $derived(gridStyle(zoom, panX, panY));
 
 	// 시뮬레이션/드래그/핀치/팬 상태 (반응성 불필요)
 	let sim = null; // { list, byPath, links, alpha }
@@ -57,11 +56,7 @@
 
 	onMount(() => {
 		centerView(); // 캔버스가 숨기 전에 재야 한다
-		try {
-			view = localStorage.getItem(VIEW_KEY) === 'grid' ? 'grid' : 'graph';
-		} catch {
-			view = 'graph'; // 저장소가 막힌 브라우저
-		}
+		view = loadView();
 		(async () => {
 			try {
 				await pullRepository();
@@ -88,11 +83,7 @@
 
 	function toggleView() {
 		view = view === 'grid' ? 'graph' : 'grid';
-		try {
-			localStorage.setItem(VIEW_KEY, view);
-		} catch {
-			// 기억만 못 할 뿐 전환은 된다
-		}
+		saveView(view);
 	}
 
 	function nodeByPath(path) {
@@ -442,8 +433,8 @@
 		hidden={view === 'grid'}
 		style:visibility={view ? null : 'hidden'}
 		bind:this={canvasWrapperEl}
-		style:background-size="{GRID_CELL * zoom}px {GRID_CELL * zoom}px"
-		style:background-position="{panX - (GRID_CELL * zoom) / 2}px {panY - (GRID_CELL * zoom) / 2}px"
+		style:background-size={grid.size}
+		style:background-position={grid.position}
 		onwheel={handleWheelZoom}
 		onpointerdown={handleWrapperPointerDown}
 		ontouchstart={handleTouchStart}
@@ -506,7 +497,7 @@
 		{#if loading}
 			<div class="spinner"></div>
 		{/if}
-		{#each shelf as group (group.name)}
+		{#each shelf as group (group.year)}
 			<section>
 				<h2 class="shelf-year">{group.name}</h2>
 				<div class="shelf-grid">

@@ -39,9 +39,9 @@
 	</header>
 
 	<EpicListView />
+	<CalendarView />
 	<WeeklyTimetableView />
 	<WeeklyCalendarView />
-	<CalendarView />
 </div>
 
 <style>

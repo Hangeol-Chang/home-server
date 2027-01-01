@@ -203,7 +203,7 @@
                     <select id="epic" bind:value={epicId} disabled={loading}>
                         <option value={null}>없음</option>
                         {#each epics as epic}
-                            <option value={epic.id}>{epic.title}</option>
+                            <option value={epic.id}>EPIC-{epic.id} {epic.title}</option>
                         {/each}
                     </select>
                 </div>

@@ -3,13 +3,13 @@ from typing import Annotated, Literal, Optional, List
 from datetime import date, datetime
 
 # --- Epics ---
-EpicStatus = Literal["진행예정", "진행중", "완료됨", "반복"]
+EpicStatus = Literal["반복", "시작 전", "진행중", "완료"]
 EpicTitle = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1)]
 
 class EpicCreate(BaseModel):
     title: EpicTitle
     description: Optional[str] = None
-    status: EpicStatus = "진행예정"
+    status: EpicStatus = "시작 전"
 
 class EpicUpdate(BaseModel):
     title: Optional[EpicTitle] = None

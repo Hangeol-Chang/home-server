@@ -57,6 +57,17 @@ TODOS_SCHEMA = """
     )
 """
 
+EPICS_SCHEMA = """
+    CREATE TABLE epics (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        title TEXT NOT NULL,
+        description TEXT,
+        status TEXT NOT NULL DEFAULT '시작 전' CHECK (status IN ('반복', '시작 전', '진행중', '완료')),
+        created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+        updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+    )
+"""
+
 def migrate_todos_open_end():
     """end_date NOT NULL + is_completed 구조의 todos를 end_date 단일 기준으로 이관 (1회)"""
     with get_db_connection() as conn:
@@ -97,20 +108,41 @@ def migrate_recurring_to_epics():
         # 새 DB와 방금 재생성한 todos에는 이미 있다
         if "epic_id" not in [row["name"] for row in conn.execute("PRAGMA table_info(todos)")]:
             conn.execute("ALTER TABLE todos ADD COLUMN epic_id INTEGER")
-        conn.execute("""
-            CREATE TABLE epics (
-                id INTEGER PRIMARY KEY AUTOINCREMENT,
-                title TEXT NOT NULL,
-                description TEXT,
-                status TEXT NOT NULL DEFAULT '진행예정' CHECK (status IN ('진행예정', '진행중', '완료됨', '반복')),
-                created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
-                updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
-            )
-        """)
+        conn.execute(EPICS_SCHEMA)
         conn.execute("""
             INSERT INTO epics (title, description, status, created_at)
             SELECT title, description, '반복', created_at FROM recurring_schedules ORDER BY id
         """)
+
+def migrate_epic_status():
+    """epic 상태 이름을 이관 (1회). CHECK를 바꾸려면 테이블을 다시 만들어야 한다"""
+    with get_db_connection() as conn:
+        table = conn.execute("SELECT sql FROM sqlite_master WHERE type = 'table' AND name = 'epics'").fetchone()
+        if "진행예정" not in table["sql"]:
+            return
+
+        backup = sqlite3.connect(f"{DB_PATH}.bak-epic-status")
+        try:
+            conn.backup(backup)
+        finally:
+            backup.close()
+
+        conn.execute("BEGIN IMMEDIATE")
+        # 지운 epic의 번호를 다시 쓰지 않도록 AUTOINCREMENT 값을 넘긴다
+        seq = conn.execute("SELECT seq FROM sqlite_sequence WHERE name = 'epics'").fetchone()
+        conn.execute("ALTER TABLE epics RENAME TO epics_old")
+        conn.execute(EPICS_SCHEMA)
+        conn.execute("""
+            INSERT INTO epics (id, title, description, status, created_at, updated_at)
+            SELECT id, title, description,
+                   CASE status WHEN '진행예정' THEN '시작 전' WHEN '완료됨' THEN '완료' ELSE status END,
+                   created_at, updated_at
+            FROM epics_old
+        """)
+        conn.execute("DROP TABLE epics_old")
+        if seq:
+            conn.execute("DELETE FROM sqlite_sequence WHERE name = 'epics'")
+            conn.execute("INSERT INTO sqlite_sequence (name, seq) VALUES ('epics', ?)", (seq["seq"],))
 
 def init_database():
     """데이터베이스 테이블 생성 및 초기 데이터 삽입"""
@@ -511,6 +543,7 @@ def init_database():
 
     # 테이블 생성이 커밋된 뒤에 이관
     migrate_recurring_to_epics()
+    migrate_epic_status()
 
 def insert_initial_data(cursor):
     """초기 데이터 삽입"""

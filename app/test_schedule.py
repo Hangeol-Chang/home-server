@@ -38,8 +38,9 @@ def epic_checks():
 
     # REQ-02, REQ-03
     epic = sm.create_epic(EpicCreate(title=" 새 epic "))
-    assert (epic["title"], epic["status"]) == ("새 epic", "진행예정")
-    for bad in (lambda: EpicCreate(title="  "), lambda: EpicUpdate(status="보류")):
+    assert (epic["title"], epic["status"]) == ("새 epic", "시작 전")
+    for bad in (lambda: EpicCreate(title="  "), lambda: EpicUpdate(status="보류"),
+                lambda: EpicCreate(title="x", status="진행예정")):
         try:
             bad()
             raise AssertionError("거부되어야 함")
@@ -158,5 +159,47 @@ with tempfile.TemporaryDirectory() as tmp:
     assert "epic_id" not in [r[1] for r in backup.execute("PRAGMA table_info(todos)")]
     backup.close()
     assert sm.create_todo(TodoCreate(title="x", start_date=today))["epic_id"] is None
+
+# epic 상태 이관: 옛 CHECK의 epics를 두 번 초기화
+with tempfile.TemporaryDirectory() as tmp:
+    database.DB_PATH = Path(tmp, "test.db")
+    database.init_database()
+    with database.get_db_connection() as conn:
+        conn.execute("DROP TABLE epics")
+        conn.execute(database.EPICS_SCHEMA.replace("'시작 전'", "'진행예정'").replace("'완료'", "'완료됨'"))
+        conn.executemany("INSERT INTO epics (id, title, description, status, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?)",
+                         [(i, f"e{i}", None, s, "2020-01-01 00:00:00", "2020-02-02 00:00:00")
+                          for i, s in [(2, "진행예정"), (4, "완료됨"), (5, "진행중"), (7, "반복"), (9, "반복")]])
+        conn.execute("DELETE FROM epics WHERE id = 9")
+    linked = sm.create_todo(TodoCreate(title="연결", start_date=today, epic_id=4))
+
+    def rows(path):
+        conn = sqlite3.connect(path)
+        try:
+            return conn.execute("SELECT id, title, description, status, created_at, updated_at FROM epics ORDER BY id").fetchall()
+        finally:
+            conn.close()
+
+    before = rows(database.DB_PATH)
+    database.init_database()
+    migrated = rows(database.DB_PATH)
+    assert [r[3] for r in migrated] == ["시작 전", "완료", "진행중", "반복"]
+    assert [r[:3] + r[4:] for r in migrated] == [r[:3] + r[4:] for r in before]
+    assert rows(f"{database.DB_PATH}.bak-epic-status") == before
+    assert sm.get_todo(linked["id"])["epic_id"] == 4
+
+    backup_path = Path(f"{database.DB_PATH}.bak-epic-status")
+    backup_path.unlink()
+    database.init_database()
+    assert rows(database.DB_PATH) == migrated and not backup_path.exists()
+
+    assert sm.create_epic(EpicCreate(title="새 것"))["id"] == 10
+    for bad in ("보류", "진행예정"):
+        try:
+            with database.get_db_connection() as conn:
+                conn.execute("UPDATE epics SET status = ?", (bad,))
+            raise AssertionError("DB CHECK가 거부해야 함")
+        except sqlite3.IntegrityError:
+            pass
 
 print("OK")

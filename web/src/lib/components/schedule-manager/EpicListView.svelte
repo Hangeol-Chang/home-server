@@ -2,8 +2,17 @@
     import { onMount } from 'svelte';
     import { device } from '$lib/stores/device';
     import { getEpics, createEpic, updateEpic, deleteEpic, getEpicTodos } from '$lib/api/schedule-manager.js';
+    import SegmentedControl from '$lib/components/ui/SegmentedControl.svelte';
+    import { moveEpic } from './epic-move.js';
 
-    const STATUSES = ['진행예정', '진행중', '완료됨', '반복'];
+    // 열 순서이기도 하다
+    const STATUSES = ['반복', '시작 전', '진행중', '완료'];
+    const COLORS = { 반복: '#7c3aed', '시작 전': '#6b7280', 진행중: '#2563eb', 완료: '#15803d' };
+    const TABS = [{ value: 'board', label: 'Board' }, { value: 'backlog', label: 'Backlog' }];
+    const key = (epic) => `EPIC-${epic.id}`;
+
+    let tab = $state('board');
+    let dragged = $state(null);
 
     let epics = $state([]);
     let editing = $state(null); // id가 없으면 새 epic
@@ -21,7 +30,7 @@
 
     function openNew() {
         todos = [];
-        editing = { title: '', description: '', status: STATUSES[0] };
+        editing = { title: '', description: '', status: '시작 전' };
     }
 
     async function openEpic(epic) {
@@ -30,6 +39,16 @@
         try {
             const linked = await getEpicTodos(epic.id);
             if (editing?.id === epic.id) todos = linked;
+        } catch (e) {
+            alert(e.message);
+        }
+    }
+
+    async function drop(status) {
+        const epic = dragged;
+        dragged = null;
+        try {
+            if (await moveEpic(epic, status, updateEpic)) await fetchEpics();
         } catch (e) {
             alert(e.message);
         }
@@ -69,30 +88,70 @@
         <button class="add-btn" onclick={openNew}>+ epic 추가</button>
     </div>
 
-    <div class="table-wrapper">
-        <table class="data-table">
-            <thead>
-                <tr>
-                    <th>Name</th>
-                    <th style="width: 100px; text-align: center;">상태</th>
-                </tr>
-            </thead>
-            <tbody>
-                {#each epics as epic}
-                    <tr onclick={() => openEpic(epic)}>
-                        <td class="title">{epic.title}</td>
-                        <td class="text-center">{epic.status}</td>
-                    </tr>
-                {/each}
-            </tbody>
-        </table>
+    <div class="tabs">
+        <SegmentedControl options={TABS} bind:value={tab} aria-label="epic 보기" />
     </div>
+
+    {#snippet pill(status)}
+        <span class="pill" style="background-color: {COLORS[status]};">{status}</span>
+    {/snippet}
+
+    {#if tab === 'board'}
+        <div class="board">
+            {#each STATUSES as status}
+                <section
+                    class="column"
+                    aria-label={status}
+                    ondragover={(e) => dragged && e.preventDefault()}
+                    ondrop={(e) => { e.preventDefault(); drop(status); }}
+                >
+                    <div>{@render pill(status)}</div>
+                    {#each epics.filter((e) => e.status === status) as epic (epic.id)}
+                        <button
+                            type="button"
+                            class="card"
+                            draggable={!$device.isTablet}
+                            ondragstart={(e) => { dragged = epic; e.dataTransfer.setData('text/plain', key(epic)); }}
+                            ondragend={() => dragged = null}
+                            onclick={() => openEpic(epic)}
+                        >
+                            <span class="key">{key(epic)}</span>
+                            <span class="title">{epic.title}</span>
+                        </button>
+                    {/each}
+                </section>
+            {/each}
+        </div>
+    {:else}
+        <div class="table-wrapper">
+            <table class="data-table">
+                <thead>
+                    <tr>
+                        <th>키</th>
+                        <th>제목</th>
+                        <th>상태</th>
+                        <th>상위</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {#each epics as epic (epic.id)}
+                        <tr onclick={() => openEpic(epic)}>
+                            <td class="key">{key(epic)}</td>
+                            <td><button type="button" class="row-title title">{epic.title}</button></td>
+                            <td>{@render pill(epic.status)}</td>
+                            <td></td>
+                        </tr>
+                    {/each}
+                </tbody>
+            </table>
+        </div>
+    {/if}
 
     {#if editing}
         <div role="none" class="modal-overlay" class:mobile={$device.isMobile} class:tablet={$device.isTablet} onclick={() => editing = null}>
             <div role="none" class="modal-container" onclick={(e) => e.stopPropagation()}>
                 <div class="chart-header">
-                    <h3>{editing.id ? 'epic 수정' : '새 epic'}</h3>
+                    <h3>{editing.id ? `${key(editing)} 수정` : '새 epic'}</h3>
                 </div>
 
                 <div class="form-group">
@@ -150,6 +209,65 @@
     }
 
     tr {
+        cursor: pointer;
+    }
+
+    .tabs {
+        margin-bottom: 0.75rem;
+    }
+
+    .board {
+        display: grid;
+        grid-template-columns: repeat(4, minmax(160px, 1fr));
+        gap: 8px;
+        overflow-x: auto;
+    }
+
+    .column {
+        display: flex;
+        flex-direction: column;
+        gap: 8px;
+        min-height: 120px;
+        padding: 8px;
+        border: 1px solid var(--line);
+        border-radius: var(--radius-md);
+    }
+
+    .card {
+        display: flex;
+        flex-direction: column;
+        gap: 4px;
+        padding: 8px;
+        border: 1px solid var(--line);
+        border-radius: var(--radius-md);
+        background: var(--surface, #fff);
+        font: inherit;
+        text-align: left;
+        overflow-wrap: anywhere;
+        cursor: pointer;
+    }
+
+    .key {
+        font-size: 0.75rem;
+        color: var(--ink-muted);
+        white-space: nowrap;
+    }
+
+    .pill {
+        display: inline-block;
+        padding: 2px 8px;
+        border-radius: 999px;
+        color: #fff;
+        font-size: 0.75rem;
+        white-space: nowrap;
+    }
+
+    .row-title {
+        padding: 0;
+        border: none;
+        background: none;
+        font: inherit;
+        text-align: left;
         cursor: pointer;
     }
 

@@ -1,21 +1,24 @@
 <script>
     import { onMount } from 'svelte';
+    import { ChevronDown, ChevronRight } from '@lucide/svelte';
     import { device } from '$lib/stores/device';
     import { getEpics, createEpic, updateEpic, deleteEpic, getEpicTodos } from '$lib/api/schedule-manager.js';
     import SegmentedControl from '$lib/components/ui/SegmentedControl.svelte';
     import { moveEpic, storyStatus } from './epic-move.js';
     import TodoFormModal from './TodoFormModal.svelte';
+    import { CHART_COLORS } from '$lib/constants.js';
 
     let { onStoryChange = () => {} } = $props();
 
     // 열 순서이기도 하다
     const STATUSES = ['반복', '시작 전', '진행중', '완료'];
-    const COLORS = { 반복: '#7c3aed', '시작 전': '#6b7280', 진행중: '#2563eb', 완료: '#15803d' };
+    const COLORS = { 반복: CHART_COLORS[6], '시작 전': CHART_COLORS[3], 진행중: CHART_COLORS[2], 완료: CHART_COLORS[12] };
     const TABS = [{ value: 'board', label: 'Board' }, { value: 'backlog', label: 'Backlog' }];
     const key = (epic) => `EPIC-${epic.id}`;
 
     let tab = $state('board');
     let dragged = $state(null);
+    let showDone = $state(false);
 
     let epics = $state([]);
     let editing = $state(null); // id가 없으면 새 epic
@@ -131,8 +134,21 @@
                     ondragover={(e) => dragged && e.preventDefault()}
                     ondrop={(e) => { e.preventDefault(); drop(status); }}
                 >
-                    <div>{@render pill(status)}</div>
-                    {#each epics.filter((e) => e.status === status) as epic (epic.id)}
+                    <div class="column-head">
+                        {@render pill(status)}
+                        {#if status === '완료'}
+                            <button
+                                type="button"
+                                class="toggle"
+                                onclick={() => showDone = !showDone}
+                                aria-expanded={showDone}
+                                aria-label={showDone ? '완료 접기' : '완료 펼치기'}
+                            >
+                                {#if showDone}<ChevronDown size={16} />{:else}<ChevronRight size={16} />{/if}
+                            </button>
+                        {/if}
+                    </div>
+                    {#each epics.filter((e) => e.status === status && (status !== '완료' || showDone)) as epic (epic.id)}
                         <button
                             type="button"
                             class="card"
@@ -286,15 +302,29 @@
         border-left: 1px solid var(--line);
     }
 
+    .column-head {
+        display: flex;
+        align-items: center;
+        gap: 4px;
+    }
+
+    .toggle {
+        display: inline-flex;
+        padding: 2px;
+        border: none;
+        background: none;
+        color: var(--ink-muted);
+        cursor: pointer;
+    }
+
     .card {
         display: flex;
         flex-direction: column;
         gap: 0;
-        padding: 0 0 8px;
-        border: none;
-        border-bottom: 1px solid var(--line);
-        border-radius: 0;
-        background: none;
+        padding: 8px;
+        border: 1px solid var(--line);
+        border-radius: var(--radius-md);
+        background: var(--surface, #fff);
         font: inherit;
         text-align: left;
         overflow-wrap: anywhere;
@@ -313,7 +343,7 @@
         display: inline-block;
         padding: 2px 8px;
         border-radius: 999px;
-        color: #fff;
+        color: #1f2937;
         font-size: 0.75rem;
         white-space: nowrap;
     }

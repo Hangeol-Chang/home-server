@@ -219,27 +219,52 @@
 </div>
 
 <style>
+	/* 왼쪽 정렬 한 줄 pill. 배경은 내용 너비만큼만 칠한다 */
 	.period-bar {
 		position: sticky;
-		top: 0;
+		top: 8px;
 		z-index: 110; /* 예산 툴팁(100)·표 머리글(10)보다 위, 드롭다운·모달(998+)보다 아래 */
 		display: flex;
-		flex-direction: column;
 		align-items: center;
-		gap: 6px;
-		padding: 8px 0;
+		gap: 8px;
+		width: fit-content;
+		max-width: 100%;
+		padding: 4px 4px 4px 6px;
 		background: var(--bg-primary);
-		border-bottom: 1px solid var(--border-color);
+		border: 1px solid var(--border-color);
+		border-radius: 999px;
+	}
+
+	.period-bar .month-nav {
+		gap: 2px;
 	}
 
 	.period-bar h3 {
-		min-width: 140px;
+		margin: 0;
+		min-width: 84px;
+		font-size: 0.95rem;
 		text-align: center;
+		white-space: nowrap;
 	}
 
 	.period-bar .nav-btn {
-		min-width: 44px;
+		display: flex;
+		align-items: center;
+		justify-content: center;
+		width: 30px;
+		height: 36px;
+		padding: 0;
+		border-radius: 999px;
+	}
+
+	.period-bar :global(.segmented) {
+		border-radius: 999px;
+	}
+
+	.period-bar :global(.segmented button) {
 		min-height: 36px;
+		padding: 0 7px;
+		font-size: 0.8rem;
 	}
 
 	.asset-manager-page {

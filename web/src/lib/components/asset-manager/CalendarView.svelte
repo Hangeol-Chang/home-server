@@ -1,6 +1,5 @@
 <script>
 	import FilterChip from '$lib/components/ui/FilterChip.svelte';
-	import { onMount } from 'svelte';
 	import { getTransactions, getPendingTransactions, resolvePendingTransaction } from '$lib/api/asset-manager.js';
 	import TransactionDropdown from './TransactionDropdown.svelte';
 	import TransactionForm from './TransactionForm.svelte';
@@ -113,8 +112,12 @@
 
 	const weekDays = ['일', '월', '화', '수', '목', '금', '토'];
 
-	onMount(() => {
-		loadData();
+	// 달이 바뀌면 열려 있던 날짜 선택 해제
+	$effect(() => {
+		year;
+		month;
+		selectedDate = null;
+		dropdownVisible = false;
 	});
 
 	$effect(() => {
@@ -122,7 +125,10 @@
 		loadData();
 	});
 
+	let loadSeq = 0;
+
 	async function loadData() {
+		const seq = ++loadSeq;
 		loading = true;
 		error = null;
 
@@ -131,19 +137,20 @@
 			const lastDay = new Date(year, month, 0).getDate();
 			const endDate = `${year}-${String(month).padStart(2, '0')}-${lastDay}`;
 
-			const data = await getTransactions({
-				start_date: startDate,
-				end_date: endDate,
-				limit: 1000
-			});
+			const [data, pending] = await Promise.all([
+				getTransactions({ start_date: startDate, end_date: endDate, limit: 1000 }),
+				getPendingTransactions(startDate, endDate).catch(() => [])
+			]);
+			if (seq !== loadSeq) return;
 
 			transactions = data;
-			pendingTx = await getPendingTransactions(startDate, endDate).catch(() => []);
+			pendingTx = pending;
 		} catch (err) {
+			if (seq !== loadSeq) return;
 			console.error('Failed to load calendar data:', err);
 			error = '데이터를 불러오는데 실패했습니다.';
 		} finally {
-			loading = false;
+			if (seq === loadSeq) loading = false;
 		}
 	}
 
@@ -221,19 +228,6 @@
 		return (value / 1000).toFixed(0);
 	}
 
-	function changeMonth(delta) {
-		const newMonth = month + delta;
-		if (newMonth > 12) {
-			month = 1;
-			year = year + 1;
-		} else if (newMonth < 1) {
-			month = 12;
-			year = year - 1;
-		} else {
-			month = newMonth;
-		}
-	}
-
 	function getNetIncome(data) {
 		// 순수익 = 수익 - (지출 + 저축)
 		return data.earn - data.spend - data.save;
@@ -294,19 +288,7 @@
 
 <div class="module-container" class:mobile={$device.isMobile} class:tablet={$device.isTablet}>
 	<div class="chart-header">
-		<div class="month-nav">
-			<button class="nav-btn" onclick={() => changeMonth(-1)} aria-label="이전 달">
-				<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-					<polyline points="15 18 9 12 15 6"></polyline>
-				</svg>
-			</button>
-			<h3>{year}-{month}</h3>
-			<button class="nav-btn" onclick={() => changeMonth(1)} aria-label="다음 달">
-				<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-					<polyline points="9 18 15 12 9 6"></polyline>
-				</svg>
-			</button>
-		</div>
+		<h3>{year}-{month}</h3>
 		<div class="filters">
 			{#each availableTiers as tier}
 				<FilterChip
@@ -456,43 +438,12 @@
 {/if}
 
 <style>
-	/* 1. 월간 캘린더 네비게이션 (Schedule Manager와 동일) */
-	.month-nav {
-		display: flex;
-		align-items: center;
-		gap: 12px;
-	}
-
-	.month-nav h3 {
-		margin: 0;
-		min-width: 140px;
-		text-align: center;
-	}
-
-	.month-nav .nav-btn {
-		display: flex;
-		align-items: center;
-		justify-content: center;
-		width: 32px;
-		height: 32px;
-		border: 1px solid var(--border-color);
-		border-radius: var(--radius-md);
-		background: var(--bg-secondary);
-		color: var(--text-secondary);
-		cursor: pointer;
-		transition: all 0.2s;
-	}
-
-	.month-nav .nav-btn:hover {
-		background: var(--bg-tertiary);
-		color: var(--text-primary);
-	}
-
     /* 2. Asset Manager 전용 필터 스타일 */
 	.filters {
 		display: flex;
 		gap: 4px;
 		flex-wrap: wrap;
+		margin-left: auto;
 	}
 
 
@@ -615,15 +566,11 @@
             margin-bottom: 8px;
         }
 
-        .month-nav {
-            justify-content: center;
-            gap: 8px;
-        }
-
         .filters,
         .category-filter {
             flex-wrap: nowrap;
             justify-content: flex-start;
+            margin-left: 0;
             overflow-x: auto;
             scrollbar-width: none;
             -webkit-overflow-scrolling: touch;

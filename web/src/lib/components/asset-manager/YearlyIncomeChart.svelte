@@ -1,6 +1,5 @@
 <script>
 	import FilterChip from '$lib/components/ui/FilterChip.svelte';
-	import { onMount } from 'svelte';
 	import { Chart, registerables } from 'chart.js';
 	import { getTransactions, getCategories } from '$lib/api/asset-manager.js';
 	import { device } from '$lib/stores/device';
@@ -21,17 +20,22 @@
 	let categoryVisibility = $state({});
 	let categories = $state([]);
 
-	onMount(() => {
+	$effect(() => {
 		loadData();
 	});
 
+	let loadSeq = 0;
+
 	async function loadData() {
+		const seq = ++loadSeq;
+		const targetYear = year; // await 전에 읽어야 $effect가 추적한다
 		loading = true;
 		error = null;
 
 		try {
 			// 수익(earn) 카테고리 로드 (class_id = 2)
 			const earnCategories = await getCategories(2);
+			if (seq !== loadSeq) return;
 			categories = earnCategories;
 
 			// 초기 visibility 설정 (모두 visible)
@@ -41,8 +45,8 @@
 			});
 
 			// 올해 전체 트랜잭션 로드
-			const startDate = `${year}-01-01`;
-			const endDate = `${year}-12-31`;
+			const startDate = `${targetYear}-01-01`;
+			const endDate = `${targetYear}-12-31`;
 
 			const transactions = await getTransactions({
 				start_date: startDate,
@@ -50,6 +54,7 @@
 				class_id: 2, // 수익만
 				limit: 10000
 			});
+			if (seq !== loadSeq) return;
 
 			// 월별, 카테고리별 데이터 집계
 			const monthlyData = {};
@@ -81,7 +86,7 @@
 
 			// 월 평균 계산 (현재 월까지만)
 			const currentMonth = new Date().getMonth() + 1;
-			const monthsToConsider = year === new Date().getFullYear() ? currentMonth : 12;
+			const monthsToConsider = targetYear === new Date().getFullYear() ? currentMonth : 12;
 			const monthlyAverage = monthsToConsider > 0 ? totalIncome / monthsToConsider : 0;
 
 			data = {
@@ -97,10 +102,11 @@
 				updateChart();
 			}, 100);
 		} catch (err) {
+			if (seq !== loadSeq) return;
 			console.error('Failed to load yearly income data:', err);
 			error = '데이터를 불러오는데 실패했습니다.';
 		} finally {
-			loading = false;
+			if (seq === loadSeq) loading = false;
 		}
 	}
 

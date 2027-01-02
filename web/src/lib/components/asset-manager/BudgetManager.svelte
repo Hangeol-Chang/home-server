@@ -3,18 +3,18 @@
     import TransactionDropdown from './TransactionDropdown.svelte';
     import TransactionForm from './TransactionForm.svelte';
     import BudgetEditor from './BudgetEditor.svelte';
-    import { onMount } from 'svelte';
+    import { onMount, onDestroy } from 'svelte';
+    import { loadBudgetMonths } from './period.js';
     import { getChartColor } from '$lib/constants.js';
 
     
     let { 
-        year, month, transactions = $bindable([]),
+        months, transactions = $bindable([]),
         class: className = '', style = ''
     } = $props();
 
     let categories = $state([]);
     let budgets = $state([]);
-    let loading = $state(false);
 
     let allSubCategories = $state([]); // 모든 하위 카테고리 (툴팁용)
 
@@ -83,40 +83,36 @@
     });
 
     onMount(async () => {
-        await loadData();
-    });
-
-    // year, month가 바뀌면 예산 데이터 다시 로드
-    $effect(() => {
-        if (year && month) {
-            loadBudgets();
-        }
-    });
-
-    async function loadData() {
-        loading = true;
         try {
-            const [catData, budgetData, subCatData] = await Promise.all([
-                getCategories(),
-                getBudgets(year, month),
-                getSubCategories()
-            ]);
-
-            categories = catData;
-            budgets = budgetData;
-            allSubCategories = subCatData;
+            [categories, allSubCategories] = await Promise.all([getCategories(), getSubCategories()]);
         } catch (err) {
             console.error('Failed to load budget data:', err);
-        } finally {
-            loading = false;
         }
-    }
+    });
 
-    async function loadBudgets() {
+    let loadSeq = 0;
+    onDestroy(() => loadSeq++);
+
+    // 기간이 바뀌면 예산 데이터 다시 로드
+    $effect(() => {
+        loadBudgets(months);
+    });
+
+    async function loadBudgets(list) {
+        const seq = ++loadSeq;
+        budgets = [];
         try {
-            budgets = await getBudgets(year, month);
+            const rows = await loadBudgetMonths(list, getBudgets, () => seq !== loadSeq);
+            if (seq !== loadSeq) return;
+            // 카테고리별로 월 예산 합산
+            const byCategory = new Map();
+            for (const b of rows) {
+                const sum = byCategory.get(b.category_id)?.budget_amount ?? 0;
+                byCategory.set(b.category_id, { category_id: b.category_id, budget_amount: sum + b.budget_amount });
+            }
+            budgets = [...byCategory.values()];
         } catch (err) {
-            console.error('Failed to reload budgets:', err);
+            console.error('Failed to load budgets:', err);
         }
     }
 

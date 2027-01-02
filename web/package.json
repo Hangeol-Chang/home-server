@@ -7,7 +7,7 @@
 		"dev": "vite dev",
 		"build": "vite build",
 		"preview": "vite preview",
-		"test": "node src/lib/components/books/shelf.test.js && node src/lib/components/books/BookCard.test.js && node src/lib/components/schedule-manager/epic-move.test.js",
+		"test": "node src/lib/components/books/shelf.test.js && node src/lib/components/books/BookCard.test.js && node src/lib/components/schedule-manager/epic-move.test.js && node src/lib/components/asset-manager/period.test.js",
 		"prepare": "svelte-kit sync || echo ''",
 		"lint": "eslint . && prettier --check .",
 		"format": "prettier --write ."

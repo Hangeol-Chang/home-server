@@ -10,10 +10,16 @@
 	import YearlyIncomeChart from '$lib/components/asset-manager/YearlyIncomeChart.svelte';
 	import { getTransactions } from '$lib/api/asset-manager.js';
 	import { device } from '$lib/stores/device';
-	import BudgetManager from '$lib/components/asset-manager/BudgetManager.svelte';
 	import BudgetComparisonChart from '$lib/components/asset-manager/BudgetComparisonChart.svelte';
 	import BudgetEditor from '$lib/components/asset-manager/BudgetEditor.svelte';
 	import RecurringPaymentManager from '$lib/components/asset-manager/RecurringPaymentManager.svelte';
+	import {
+		periodRange,
+		shiftPeriod,
+		periodLabel,
+		calendarMonth,
+		statisticsEndDate
+	} from '$lib/components/asset-manager/period.js';
 	import '$lib/styles/module.css';
 	import '$lib/styles/module-common.css';
 
@@ -26,54 +32,48 @@
 
 	// 필터
 	let selectedClass = $state(null); // null=전체, 1=지출, 2=수익, 3=저축
-	let currentYear = $state(new Date().getFullYear());
-	let currentMonth = $state(new Date().getMonth() + 1);
 
-	// 예산 관리용 날짜 상태
-	let budgetYear = $state(new Date().getFullYear());
-	let budgetMonth = $state(new Date().getMonth() + 1);
+	// 상단 교체기의 기간 (저장하지 않음)
+	let periodYear = $state(new Date().getFullYear());
+	let periodMonth = $state(new Date().getMonth() + 1);
+	let periodUnit = $state('month'); // month | quarter | half | year
+	const UNITS = [
+		{ value: 'month', label: '월별' },
+		{ value: 'quarter', label: '분기별' },
+		{ value: 'half', label: '반기별' },
+		{ value: 'year', label: '년별' }
+	];
 
-	let budgetPeriod = $state('month'); // month | quarter | half | year
-	const PERIOD_STEP = { month: 1, quarter: 3, half: 6, year: 12 };
-	const PERIOD_LABELS = { month: '월', quarter: '분기', half: '반기', year: '년' };
-
-	function changeBudgetMonth(dir) {
-		const total = budgetYear * 12 + (budgetMonth - 1) + dir * PERIOD_STEP[budgetPeriod];
-		budgetYear = Math.floor(total / 12);
-		budgetMonth = (total % 12) + 1;
+	function changePeriod(dir) {
+		({ year: periodYear, month: periodMonth } = shiftPeriod(periodYear, periodMonth, periodUnit, dir));
 	}
 
-	const budgetLabel = $derived.by(() => {
-		const y = budgetYear, m = budgetMonth;
-		if (budgetPeriod === 'quarter') return `${y} ${Math.ceil(m / 3)}분기`;
-		if (budgetPeriod === 'half') return `${y} ${m <= 6 ? '상반기' : '하반기'}`;
-		if (budgetPeriod === 'year') return `${y}`;
-		return `${y}-${String(m).padStart(2, '0')}`;
-	});
+	const period = $derived({ year: periodYear, month: periodMonth, unit: periodUnit });
+	const range = $derived(periodRange(periodYear, periodMonth, periodUnit));
+	const calendar = $derived(calendarMonth(periodYear, periodMonth, periodUnit));
+	const statsEndDate = $derived(statisticsEndDate(periodYear, periodMonth, periodUnit));
 
-	// 날짜 범위 계산
-	const startDate = $derived(`${currentYear}-${String(currentMonth).padStart(2, '0')}-01`);
-	const endDate = $derived(
-		`${currentYear}-${String(currentMonth).padStart(2, '0')}-${new Date(currentYear, currentMonth, 0).getDate()}`
-	);
+	let loadSeq = 0;
 
 	async function loadTransactions() {
+		const seq = ++loadSeq;
 		loading = true;
 		error = '';
 		try {
 			const filters = {
-				start_date: startDate,
-				end_date: endDate,
-				limit: 100
+				start_date: range.startDate,
+				end_date: range.endDate,
+				limit: 10000 // ponytail: API 최대값. 한 기간이 이를 넘으면 페이지네이션 필요
 			};
 			if (selectedClass) {
 				filters.class_id = selectedClass;
 			}
-			transactions = await getTransactions(filters);
+			const data = await getTransactions(filters);
+			if (seq === loadSeq) transactions = data;
 		} catch (err) {
-			error = '거래 내역을 불러오는데 실패했습니다: ' + err.message;
+			if (seq === loadSeq) error = '거래 내역을 불러오는데 실패했습니다: ' + err.message;
 		} finally {
-			loading = false;
+			if (seq === loadSeq) loading = false;
 		}
 	}
 
@@ -122,6 +122,24 @@
 		</div>
 	</header>
 
+	<!-- 기간 교체기 (상단 고정) -->
+	<div class="period-bar">
+		<div class="month-nav">
+			<button class="nav-btn" onclick={() => changePeriod(-1)} aria-label="이전">
+				<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+					<polyline points="15 18 9 12 15 6"></polyline>
+				</svg>
+			</button>
+			<h3>{periodLabel(periodYear, periodMonth, periodUnit)}</h3>
+			<button class="nav-btn" onclick={() => changePeriod(1)} aria-label="다음">
+				<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+					<polyline points="9 18 15 12 9 6"></polyline>
+				</svg>
+			</button>
+		</div>
+		<SegmentedControl options={UNITS} bind:value={periodUnit} aria-label="기간 단위" />
+	</div>
+
 	<!-- 거래 등록 폼 -->
 	<TransactionForm bind:isOpen={isFormOpen} initialTransaction={editTransaction} onSuccess={handleTransactionSuccess} />
 
@@ -129,7 +147,7 @@
 	<LLMReportGenerator />
 
 	<!-- 월간 리포트 -->
-	<MonthlyReport />
+	<MonthlyReport {period} />
 
 	<hr>
 	<button class="part-btn">
@@ -138,7 +156,7 @@
 	<hr>
 
 	<!-- 월간 캘린더 뷰 -->
-	<CalendarView />
+	<CalendarView year={calendar.year} month={calendar.month} />
 
 	<hr>
 	<div class="part-header">
@@ -148,30 +166,12 @@
 	</div>
 	<hr>
 
-	
-	<div class="budget-nav">
-	<div class="month-nav">
-		<button class="nav-btn" onclick={() => changeBudgetMonth(-1)} aria-label="이전">
-			<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-				<polyline points="15 18 9 12 15 6"></polyline>
-			</svg>
-		</button>
-		<h3>{budgetLabel}</h3>
-		<button class="nav-btn" onclick={() => changeBudgetMonth(1)} aria-label="다음">
-			<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-				<polyline points="9 18 15 12 9 6"></polyline>
-			</svg>
-		</button>
-	</div>
-	<SegmentedControl options={Object.entries(PERIOD_LABELS).map(([value, label]) => ({ value, label: label + '별' }))} bind:value={budgetPeriod} aria-label="예산 기간" />
-	</div>
-
 	<!-- 예산 대비 지출 차트 -->
-	<BudgetComparisonChart year={budgetYear} month={budgetMonth} period={budgetPeriod} />
+	<BudgetComparisonChart year={periodYear} month={periodMonth} period={periodUnit} />
 
 	<!-- 예산 수정은 월 단위 -->
-	{#if budgetPeriod === 'month'}
-		<BudgetEditor year={budgetYear} month={budgetMonth} />
+	{#if periodUnit === 'month'}
+		<BudgetEditor year={periodYear} month={periodMonth} />
 	{/if}
 
 	<hr>
@@ -181,7 +181,7 @@
 	<hr>
 
 	<!-- 월별 수익 비교 차트 -->
-	<YearlyIncomeChart year={new Date().getFullYear()} />
+	<YearlyIncomeChart year={periodYear} />
 
 	<hr>
 	<button class="part-btn">
@@ -198,7 +198,7 @@
 	<hr>
 
 	<!-- 기간별 비교 분석 -->
-	<PeriodComparison unit="week" periods={4} />
+	<PeriodComparison unit="week" periods={4} endDate={statsEndDate} />
 	<hr>
 	<button class="part-btn">
 		정기 결제
@@ -219,11 +219,27 @@
 </div>
 
 <style>
-	.budget-nav {
+	.period-bar {
+		position: sticky;
+		top: 0;
+		z-index: 110; /* 예산 툴팁(100)·표 머리글(10)보다 위, 드롭다운·모달(998+)보다 아래 */
 		display: flex;
+		flex-direction: column;
 		align-items: center;
-		justify-content: space-between;
-		margin-bottom: 8px;
+		gap: 6px;
+		padding: 8px 0;
+		background: var(--bg-primary);
+		border-bottom: 1px solid var(--border-color);
+	}
+
+	.period-bar h3 {
+		min-width: 140px;
+		text-align: center;
+	}
+
+	.period-bar .nav-btn {
+		min-width: 44px;
+		min-height: 36px;
 	}
 
 	.asset-manager-page {

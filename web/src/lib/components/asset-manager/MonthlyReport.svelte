@@ -5,23 +5,25 @@
 	import PieChart from './module/PieChart.svelte';
 	import TransactionDropdown from './TransactionDropdown.svelte';
 	import TransactionForm from './TransactionForm.svelte';
+	import { periodRange, periodIncome, compoundReturn } from './period.js';
     import BudgetManager from './BudgetManager.svelte';
     import TransactionTypeIcon from '$lib/components/ui/TransactionTypeIcon.svelte';
 
-    let { class: className = '', style = '' } = $props();
+    // period({ year, month, unit })를 주면 그 기간을 합산하고 자체 교체기를 숨긴다
+    let { class: className = '', style = '', period = null } = $props();
 
 	let year = $state(new Date().getFullYear());
 	let month = $state(new Date().getMonth() + 1);
 
-	// 기본 수익 가정값 (수익이 0일 때 사용)
-	let defaultIncome = $state(3200000);
+	const range = $derived(
+		period ? periodRange(period.year, period.month, period.unit) : periodRange(year, month, 'month')
+	);
+
 	let transactions = $state([]);
 	let loading = $state(true);
 	let stockMonths = $state([]);
-	// 선택한 달의 주식 수익률. 스냅샷 없거나 조회 실패 시 null → '-'
-	let stockRate = $derived(
-		stockMonths.find((m) => m.month === `${year}-${String(month).padStart(2, '0')}`)?.return ?? null
-	);
+	// 선택한 기간의 주식 수익률. 스냅샷 없거나 조회 실패 시 null → '-'
+	let stockRate = $derived(compoundReturn(stockMonths, range.months));
 	onMount(() => {
 		getStockOverview().then((d) => (stockMonths = d.months)).catch(() => {});
 	});
@@ -51,7 +53,6 @@
 			month = 12;
 			year -= 1;
 		}
-		loadStatistics();
 	}
 
 	function handleTierClick(tier) {
@@ -70,30 +71,23 @@
 		await loadStatistics();
 	}
 
+	let loadSeq = 0;
+
 	async function loadStatistics() {
+		const seq = ++loadSeq;
 		loading = true;
 		error = '';
 		try {
-            // 해당 월의 시작일과 종료일 계산
-            const startDate = new Date(year, month - 1, 1);
-            const endDate = new Date(year, month, 0);
-            
-            const formatDate = (date) => {
-                const y = date.getFullYear();
-                const m = String(date.getMonth() + 1).padStart(2, '0');
-                const d = String(date.getDate()).padStart(2, '0');
-                return `${y}-${m}-${d}`;
-            };
-
-			transactions = await getTransactions({
-                start_date: formatDate(startDate),
-                end_date: formatDate(endDate),
-                limit: 10000 // 충분히 큰 수
-            });
+			const data = await getTransactions({
+				start_date: range.startDate,
+				end_date: range.endDate,
+				limit: 10000 // ponytail: API 최대값. 한 기간이 이를 넘으면 페이지네이션 필요
+			});
+			if (seq === loadSeq) transactions = data;
 		} catch (err) {
-			error = '데이터를 불러오는 중 오류가 발생했습니다: ' + err.message;
+			if (seq === loadSeq) error = '데이터를 불러오는 중 오류가 발생했습니다: ' + err.message;
 		} finally {
-			loading = false;
+			if (seq === loadSeq) loading = false;
 		}
 	}
 
@@ -147,7 +141,7 @@
             }
         });
 
-		const income = earn_total > 0 ? earn_total : defaultIncome;
+		const income = periodIncome(transactions, range.months);
 		const spend = spend_total;
 		const save = save_total;
 		const balance = earn_total - spend_total - save_total;
@@ -219,22 +213,24 @@
 
 <div class="module-container {className}" {style}>
 	<div class="chart-header">
-		<div class="month-nav">
-			<button class="nav-btn" onclick={() => changeMonth(-1)} aria-label="이전 달">
-				<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-					<polyline points="15 18 9 12 15 6"></polyline>
-				</svg>
-			</button>
-			<h3>
-				{year}-{month}
-			</h3>
-			<button class="nav-btn" onclick={() => changeMonth(1)} aria-label="다음 달">
-				<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-					<polyline points="9 18 15 12 9 6"></polyline>
-				</svg>
-			</button>
-		</div>
-		<button class="refresh-btn" onclick={loadStatistics} disabled={loading} aria-label="새로고침">
+		{#if !period}
+			<div class="month-nav">
+				<button class="nav-btn" onclick={() => changeMonth(-1)} aria-label="이전 달">
+					<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+						<polyline points="15 18 9 12 15 6"></polyline>
+					</svg>
+				</button>
+				<h3>
+					{year}-{month}
+				</h3>
+				<button class="nav-btn" onclick={() => changeMonth(1)} aria-label="다음 달">
+					<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+						<polyline points="9 18 15 12 9 6"></polyline>
+					</svg>
+				</button>
+			</div>
+		{/if}
+		<button class="refresh-btn" style="margin-left: auto" onclick={loadStatistics} disabled={loading} aria-label="새로고침">
 			<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" class:spinning={loading}>
 				<polyline points="23 4 23 10 17 10"></polyline>
 				<polyline points="1 20 1 14 7 14"></polyline>
@@ -328,8 +324,7 @@
 					</div>
 
 					<BudgetManager
-						{year}
-						{month}
+						months={range.months}
 						bind:transactions
 						style="border: transparent; padding: 0px;"
 					/>

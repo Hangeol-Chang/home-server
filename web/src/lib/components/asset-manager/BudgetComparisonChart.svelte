@@ -3,18 +3,11 @@
 	import { getBudgets, getPeriodComparison, getCategories, getTransactions } from '$lib/api/asset-manager.js';
 	import { device } from '$lib/stores/device';
 	import TransactionDropdown from './TransactionDropdown.svelte';
+	import { periodRange, loadBudgetMonths } from './period.js';
 
 	Chart.register(...registerables);
 
 	let { year, month, period = 'month' } = $props();
-
-	// 기간 단위별 [시작 월, 개월 수]
-	function periodRange(p, m) {
-		if (p === 'quarter') return [Math.floor((m - 1) / 3) * 3 + 1, 3];
-		if (p === 'half') return [m <= 6 ? 1 : 7, 6];
-		if (p === 'year') return [1, 12];
-		return [m, 1];
-	}
 
 	let chartCanvas = $state(null);
 	let chartInstance = null;
@@ -27,16 +20,17 @@
 	let dropdownList = $state([]);
 
 	async function openCategory(index) {
-		const [startMonth, n] = periodRange(period, month);
-		const endMonth = startMonth + n - 1;
-		const pad = (v) => String(v).padStart(2, '0');
+		const seq = loadSeq;
+		const { startDate, endDate } = periodRange(year, month, period);
 		try {
-			dropdownList = await getTransactions({
+			const list = await getTransactions({
 				category_id: categoryIds[index],
-				start_date: `${year}-${pad(startMonth)}-01`,
-				end_date: `${year}-${pad(endMonth)}-${new Date(year, endMonth, 0).getDate()}`,
+				start_date: startDate,
+				end_date: endDate,
 				limit: 10000
 			});
+			if (seq !== loadSeq) return;
+			dropdownList = list;
 			dropdownTitle = `${chartInstance.data.labels[index]} 지출 내역`;
 			dropdownVisible = true;
 		} catch (err) {
@@ -50,25 +44,25 @@
 		}
 	});
 
+	let loadSeq = 0;
+
 	async function loadData() {
 		if (!year || !month) return;
+		const seq = ++loadSeq;
 		
 		loading = true;
 		error = null;
 
 		try {
-			const [startMonth, n] = periodRange(period, month);
-			const endMonth = startMonth + n - 1;
-			const lastDay = new Date(year, endMonth, 0).getDate();
-			const endDate = `${year}-${String(endMonth).padStart(2, '0')}-${lastDay}`;
+			const { months, endDate } = periodRange(year, month, period);
 
 			// 예산은 월 단위로 저장되므로 기간 내 월별 예산을 합산 (period-comparison은 최대 8기간 → 연은 year 단위 사용)
-			const [budgetLists, periodStats, categories] = await Promise.all([
-				Promise.all(Array.from({ length: n }, (_, i) => getBudgets(year, startMonth + i))),
-				period === 'year' ? getPeriodComparison('year', 1, endDate) : getPeriodComparison('month', n, endDate),
+			const [budgets, periodStats, categories] = await Promise.all([
+				loadBudgetMonths(months, getBudgets, () => seq !== loadSeq),
+				period === 'year' ? getPeriodComparison('year', 1, endDate) : getPeriodComparison('month', months.length, endDate),
 				getCategories() // 카테고리 이름 매핑용
 			]);
-			const budgets = budgetLists.flat();
+			if (seq !== loadSeq) return;
 
 			// 데이터 가공
 			const categoryMap = new Map();
@@ -120,10 +114,11 @@
 			updateChart(labels, budgetData, spentData);
 
 		} catch (err) {
+			if (seq !== loadSeq) return;
 			console.error('Failed to load budget comparison data:', err);
 			error = '데이터를 불러오는데 실패했습니다.';
 		} finally {
-			loading = false;
+			if (seq === loadSeq) loading = false;
 		}
 	}
 

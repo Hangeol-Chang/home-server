@@ -1,5 +1,4 @@
 <script>
-	import { onMount } from 'svelte';
 	import { Chart, registerables } from 'chart.js';
 	import { getPeriodComparison } from '$lib/api/asset-manager.js';
 	import { device } from '$lib/stores/device';
@@ -8,7 +7,7 @@
 
 	Chart.register(...registerables);
 
-	let { unit = 'week', periods = 4 } = $props();
+	let { unit = 'week', periods = 4, endDate = null } = $props();
 
 	let data = $state(null);
 	let loading = $state(false);
@@ -27,16 +26,21 @@
 		{ value: 'year', label: '연도별' }
 	];
 
-	onMount(() => {
+	// selectedUnit 또는 endDate가 바뀌면 다시 로드
+	$effect(() => {
 		loadData();
 	});
 
+	let loadSeq = 0;
+
 	async function loadData() {
+		const seq = ++loadSeq;
 		loading = true;
 		error = null;
 
 		try {
-			const response = await getPeriodComparison(selectedUnit, periods);
+			const response = await getPeriodComparison(selectedUnit, periods, endDate);
+			if (seq !== loadSeq) return;
 			data = response;
 
 			// 차트 업데이트는 DOM이 준비된 후 실행
@@ -45,16 +49,12 @@
 				updateSaveChart();
 			}, 100);
 		} catch (err) {
+			if (seq !== loadSeq) return;
 			console.error('Failed to load period comparison:', err);
 			error = '데이터를 불러오는데 실패했습니다.';
 		} finally {
-			loading = false;
+			if (seq === loadSeq) loading = false;
 		}
-	}
-
-	function handleUnitChange(newUnit) {
-		selectedUnit = newUnit;
-		loadData();
 	}
 
 	function formatCurrency(value) {
@@ -335,7 +335,7 @@
 
 <div class="module-container" class:mobile={$device.isMobile} class:tablet={$device.isTablet}>
 	<div class="chart-header">
-		<SegmentedControl options={units} bind:value={selectedUnit} onchange={loadData} aria-label="기간 단위" />
+		<SegmentedControl options={units} bind:value={selectedUnit} aria-label="기간 단위" />
 
         <button class="refresh-btn" onclick={loadData} disabled={loading} aria-label="새로고침">
             <svg

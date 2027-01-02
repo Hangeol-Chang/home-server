@@ -87,7 +87,7 @@
 			// 월 평균 계산 (현재 월까지만)
 			const currentMonth = new Date().getMonth() + 1;
 			const monthsToConsider = targetYear === new Date().getFullYear() ? currentMonth : 12;
-			const monthlyAverage = monthsToConsider > 0 ? totalIncome / monthsToConsider : 0;
+			const monthlyAverage = monthsToConsider > 0 ? Math.floor(totalIncome / monthsToConsider) : 0;
 
 			data = {
 				monthlyData,
@@ -261,10 +261,6 @@
 </script>
 
 <div class="module-container" class:mobile={$device.isMobile} class:tablet={$device.isTablet}>
-	<div class="chart-header">
-		<h3>{year}년 월별 수익 비교</h3>
-	</div>
-
 	{#if loading}
 		<div class="loading">
 			<div class="spinner"></div>
@@ -279,7 +275,7 @@
 		<!-- 요약 정보 -->
 		<div class="summary-section">
 			<div class="summary-item">
-				<span class="summary-label">올해 총 수익:</span>
+				<span class="summary-label">총 수익:</span>
 				<span class="summary-value total">{formatCurrency(data.totalIncome)}</span>
 			</div>
 			<div class="summary-item">
